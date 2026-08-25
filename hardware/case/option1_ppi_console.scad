@@ -133,7 +133,7 @@ module option1_body() {
                 head_xf() head_socket_void();
             }
             head_xf() {
-                board_tray(can_inner, 90);
+                board_snap_mount(can_inner, 90);
                 body_posts(skirt_depth + 8);
             }
         }

@@ -20,10 +20,10 @@ before buying a roll.
 
 The geometry is **verified manifold and nothing more.** Every part exports from
 OpenSCAD as a single closed solid with no warnings, which is what makes it
-sliceable. None of it has been printed, and nothing has been test-fitted against
-real hardware, because the panel and dev-board dimensions in `params.scad` are
-the *nominal* sizes for these modules rather than numbers taken off your parts
-with calipers.
+sliceable. None of it has been printed and nothing has been test-fitted. The
+dev-board figures now come from the wall-clock build, so those are real; the
+**panel** dimensions in `params.scad` are still the *nominal* sizes for the
+module rather than numbers taken off your part with calipers.
 
 Round TFT modules vary by more than a millimetre between vendors selling the
 same panel, and module outer diameter is the dimension the entire case keys off.
@@ -39,13 +39,36 @@ Take these, put them in `params.scad`, and the rest follows.
 | Panel module outer diameter | `panel_od` | 57.00 mm |
 | Panel lit area diameter | `panel_active_d` | 53.34 mm |
 | Panel total thickness, glass to back, ignoring the ribbon | `panel_thick` | 3.20 mm |
-| Dev board PCB length × width | `board_l`, `board_w` | 63.0 × 25.5 mm |
+| Dev board PCB length × width | `board_l`, `board_w` | 62.74 × 25.40 mm |
 | Dev board total stack, PCB back to tallest component | `board_stack` | 13.0 mm |
 
-`board_l`/`board_w` matter more than they look: at 63 mm the board's corners
-already reach r = 36.5 mm inside a 37.6 mm bore. A longer board does not fit the
-tray, and the fix is to lay it flat with `board_tray(..., 0)` and bring the lead
-out of the side instead.
+The board figures come from the wall-clock build rather than a datasheet, so
+they only need checking if yours is a clone rather than a DevKitC-1. They matter
+more than they look: the mount plus its end wall reaches r = 36.7 mm inside a
+37.6 mm bore, so a longer board does not fit.
+
+## How the board is held
+
+By snap fingers, not screws and not a pocket — the same arrangement as the wall
+clock's housing, and for the same reason. The DevKitC-1 carries pad rows to
+within **0.42 mm of both long edges**, so anything that grips the board's faces
+is gripping copper. Instead:
+
+- **rails** down both long edges touch the **1.60 mm edge only**, 0.20 mm of slop
+- **two snap fingers** at the connector end, 18 × 1.5 mm, lips reaching 0.90 mm
+  over the board and landing 1–5 mm along it — clear of the copper at 7.15 mm
+- **posts** under bare board, **corner stops** at the connector end, and an
+  **end wall** at the far end that takes the push when you insert the plug
+
+Drop it in between the rails and press the connector end down until both fingers
+close. Push both outward to get it back out.
+
+**The print orientation is part of the design.** With the rear plate on the bed a
+finger is a *wall*: its 18 mm length and its 1 mm of deflection both lie in the
+XY plane. A finger standing up in Z bends across the layer bonds, which is
+exactly where printed snap fits break. Strain works out at
+`1.5 × 1.00 × 1.50 / 18²` = **0.69 %** against PLA's ~1.5 %, with L/t at 12:1
+against a floor of 8:1.
 
 ## Which panel
 
@@ -107,9 +130,9 @@ change `insert_hole_d` — do not force them.
 
 1. Press the four M3 inserts into the body's posts. Iron at 200 °C, straight in,
    let it cool before you pull away.
-2. Drop the ESP32-S3 into the tray, component side toward the panel. It is a
-   slip fit; a strip of foam on top of it before the panel goes in stops any
-   rattle.
+2. Drop the ESP32-S3 in between the rails, component side toward the panel and
+   the connector end toward the cable slot. Press that end down until both snap
+   fingers close over it. No foam, no screws.
 3. Plug the USB-C lead in and feed it out through the slot. **Leave it in.**
    There is no OTA in this firmware, so that lead is the only way to reflash
    without taking the bezel off again.

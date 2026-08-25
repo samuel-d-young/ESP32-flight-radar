@@ -29,11 +29,12 @@ panel_fpc_t    =  1.6;                            // slot depth for the ribbon
 bezel_overlap  = 0.6;
 
 // ------------------------------------------------------------ ESP32-S3 board
-// Nominal ESP32-S3-DevKitC-1 (N16R8). Dual-Type-C clones are often 52 x 25.4 —
-// measure yours. board_stack is PCB + headers + the tallest component.
-board_l        = 63.0;
-board_w        = 25.5;
-board_pcb_t    =  1.6;
+// ESP32-S3-DevKitC-1 (N16R8), no mounting holes — it is held by snap fingers,
+// the same way the wall clock holds it. board_stack is PCB + the tallest part.
+// Measured figures from the wall-clock build, not nominal ones.
+board_l        = 62.74;
+board_w        = 25.40;
+board_pcb_t    =  1.60;
 board_stack    = 13.0;
 board_usb_w    = 10.0;   // USB-C cutout width
 board_usb_h    =  4.5;   // USB-C cutout height

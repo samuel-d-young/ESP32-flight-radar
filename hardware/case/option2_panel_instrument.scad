@@ -58,7 +58,7 @@ module instrument_body() {
                 }
                 head_socket_void();
             }
-            board_tray(can_inner, 90);
+            board_snap_mount(can_inner, 90);
             body_posts(skirt_depth + 8);
         }
         body_post_bores();

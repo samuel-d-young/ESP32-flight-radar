@@ -148,44 +148,83 @@ module tube(od1, od2, h) {
 }
 
 // ------------------------------------------------------- dev-board mounting
-// A shallow tray the S3 drops into from the front, standing off the rear wall.
-// The board has to stay centred: at 63 mm long its corners already reach
-// r = 36.5 inside a 37.6 bore, so it cannot be shifted toward the USB wall to
-// shorten the plug's reach. See README on cable choice.
+// Snap-finger mount, lifted from the wall clock's housing rather than invented
+// again. The board is held by its 1.60 mm EDGE and nothing else: the DevKitC-1
+// carries pad rows to within 0.42 mm of both long edges, so a pocket that grips
+// the faces is gripping copper. Rails locate it, two fingers hold it down, and
+// an end wall at the far end takes the push when you plug the lead in.
+//
+// PRINT ORIENTATION IS PART OF THE DESIGN. With the rear plate on the bed, a
+// finger is a wall: its 18 mm length and its 1 mm of deflection both lie in the
+// XY plane. A finger standing up in Z would bend across the layer bonds, which
+// is exactly where printed snaps break.
+//
+//   strain  e = 1.5 * Y * t / L^2 = 1.5 * 1.00 * 1.50 / 18^2 = 0.69 %
+//   PLA takes about 1.5 %, and L/t = 12:1 against a floor of 8:1.
 board_x_off     = 0.0;
-board_stand     = 3.0;    // PCB rear face to the inside of the rear wall
-board_tray_wall = 1.6;
-board_fit       = 0.6;    // total slip clearance on each footprint dimension
+board_stand     = 2.5;    // posts: PCB rear face off the inside of the rear wall
+board_slop      = 0.20;   // total across the rails — they touch the edge only
+board_finger_l  = 18.0;
+board_finger_t  =  1.50;
+board_finger_y  =  1.00;  // outward deflection to clear the lip
+board_lip       =  0.90;  // how far the lip reaches over the board
+board_copper    =  7.15;  // copper starts this far along; land the lip before it
+rail_t          =  1.80;
+end_wall_t      =  2.00;
 
 function board_pcb_front(z_rear) = z_rear - board_stand - board_pcb_t;
+
+// y of the rail faces that touch the board's edge
+function board_edge_y() = board_w / 2 + board_slop / 2;
+
+// rot = 0 lays the board across the case (connector toward local -X); rot = 90
+// stands it on end so the connector faces local -Y and the lead drops straight
+// down inside the body — the wall clock's 6 o'clock arrangement.
+module board_snap_mount(z_rear, rot = 0) {
+    ye  = board_edge_y();
+    x0  = -board_l / 2;                       // connector end
+    zb  = z_rear - board_stand;               // board's rear face
+    zf  = zb - board_pcb_t;                   // board's front face
+    ztop = zf - 0.80;                         // rails stand this proud
+    zlip = zf - 1.20;
+
+    rail_x0 = x0 + board_finger_l + 1.5;      // rails start past the finger root
+
+    rotate([0, 0, rot]) translate([board_x_off, 0, 0]) {
+        // posts, only where the board is bare
+        for (px = [x0 + 3.5, 0], sy = [-1, 1])
+            translate([px, sy * 8, zb]) cylinder(d = 5, h = board_stand + 0.8);
+
+        // end wall: this is what the plug pushes against
+        translate([board_l / 2 + 0.3, -(ye + rail_t), ztop])
+            cube([end_wall_t, 2 * (ye + rail_t), z_rear - ztop + 0.8]);
+
+        // one side, then mirrored — keeps every offset unsigned
+        for (m = [0, 1]) mirror([0, m, 0]) {
+            // rail: touches the 1.60 mm edge, never laps over the face
+            translate([rail_x0, ye, ztop])
+                cube([board_l / 2 - rail_x0, rail_t, z_rear - ztop + 0.8]);
+
+            // snap finger: 18 mm cantilever lying in the XY plane
+            translate([x0 + 1, ye, zlip])
+                cube([board_finger_l, board_finger_t, z_rear - zlip + 0.8]);
+
+            // its lip, landing 1-5 mm along the board, clear of the copper
+            translate([x0 + 1, ye - board_lip, zlip])
+                cube([4, board_lip + board_finger_t, zf - zlip]);
+
+            // corner stop — locates the end without crossing the port
+            translate([x0 - 2.3, ye - 1.0, ztop])
+                cube([2.3, rail_t + 1.0, z_rear - ztop + 0.8]);
+        }
+    }
+}
 
 // rot = 0 lays the board across the case (USB toward local +X); rot = 90 stands
 // it on end (USB toward local -Y). The options that sit on a base use 90 so the
 // lead drops straight down inside the body and out the back.
-module board_tray(z_rear, rot = 0) {
-    h  = board_stand + board_pcb_t + 2.0;   // floor + PCB + retaining lip
-    z0 = z_rear - h;
-    // The tray is buried 0.8 mm into the rear wall on purpose: a merely
-    // coplanar contact leaves CGAL with two solids and the slicer with a
-    // floating tray.
-    rotate([0, 0, rot])
-        difference() {
-            translate([board_x_off, 0, z0])
-                linear_extrude(h + 0.8)
-                    square([board_l + 2 * board_tray_wall + board_fit,
-                            board_w + 2 * board_tray_wall + board_fit],
-                           center = true);
-            translate([board_x_off, 0, z0 - eps])
-                linear_extrude(h - board_stand + eps)
-                    square([board_l + board_fit, board_w + board_fit],
-                           center = true);
-            // let the lead out of the tray end
-            translate([board_x_off - board_l / 2 - 4, -7, z0 - eps])
-                cube([6, 14, h + 2 * eps]);
-        }
-}
 
-// Where the USB-C lead leaves the can, given the same rot as board_tray. The
+// Where the USB-C lead leaves the can, given the same rot as the snap mount. The
 // lead stays plugged in for good: it is both the supply and the only way to
 // reflash without taking the bezel off.
 module cable_slot(z_rear, rot = 0, r_out = 60) {

@@ -43,7 +43,7 @@ module scope_can() {
             translate([0, 0, skirt_depth])
                 tube(head_od, inner_d, head_depth - skirt_depth);
             translate([0, 0, can_inner]) cylinder(d = head_od, h = floor_t);
-            board_tray(can_inner, 90);
+            board_snap_mount(can_inner, 90);
             body_posts(skirt_depth + 8);
             for (sx = [-1, 1])                       // friction pads
                 translate([sx * (head_od / 2 - 0.5), 0, trunnion_local])
