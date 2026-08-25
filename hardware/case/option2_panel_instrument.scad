@@ -148,10 +148,10 @@ if      (PART == "instrument") instrument_body();
 else if (PART == "stand")      panel_stand();
 else if (PART == "bezel")      head_front();
 else {
-    color("#c8c9cc") panel_stand();
+    color("#a5aaa0") panel_stand();
     plate_xf() translate([0, 0, -flange_t]) {
-        color("#22252a") instrument_body();
-        color("#0e0e10") head_front();
+        color("#2a2f31") instrument_body();
+        color("#191d1e") head_front();
         mock_panel();
         mock_screws();
         mock_panel_screws();

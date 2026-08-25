@@ -168,9 +168,9 @@ if      (PART == "body")  option1_body();
 else if (PART == "bezel") head_front();
 else if (PART == "knob")  knob();
 else {
-    option1_body();
-    head_xf() { color("#1c1c1c") head_front(); mock_panel(); mock_screws(); }
+    color("#a5aaa0") option1_body();
+    head_xf() { color("#191d1e") head_front(); mock_panel(); mock_screws(); }
     for (sx = [-1, 1])
         translate([sx * knob_x, front_y - 11, knob_z])
-            rotate([-90, 0, 0]) color("#1c1c1c") knob();
+            rotate([-90, 0, 0]) color("#191d1e") knob();
 }

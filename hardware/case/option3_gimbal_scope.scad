@@ -114,10 +114,10 @@ if      (PART == "yoke")  yoke();
 else if (PART == "can")   scope_can();
 else if (PART == "bezel") head_front();
 else {
-    color("#8c8f94") yoke();
+    color("#a5aaa0") yoke();
     head_xf() {
-        color("#1c1c1c") scope_can();
-        color("#0e0e10") head_front();
+        color("#2a2f31") scope_can();
+        color("#191d1e") head_front();
         mock_panel();
         mock_screws();
     }
