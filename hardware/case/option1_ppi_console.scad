@@ -6,7 +6,7 @@
 // equipment rather than a gadget, and the mass low down means a poke at the
 // touch panel doesn't shift it.
 //
-// PART = "assembly" | "body" | "bezel" | "knob"
+// PART = "assembly" | "body" | "bezel" | "card" | "knob"
 PART = "assembly";
 
 include <common.scad>
@@ -166,10 +166,16 @@ module knob() {
 
 if      (PART == "body")  option1_body();
 else if (PART == "bezel") head_front();
+else if (PART == "card")  bearing_card();
 else if (PART == "knob")  knob();
 else {
     color("#a5aaa0") option1_body();
-    head_xf() { color("#191d1e") head_front(); mock_panel(); mock_screws(); }
+    head_xf() {
+        color("#191d1e") head_front();
+        color("#e6e9e1") bearing_card();
+        mock_panel();
+        mock_screws();
+    }
     for (sx = [-1, 1])
         translate([sx * knob_x, front_y - 11, knob_z])
             rotate([-90, 0, 0]) color("#191d1e") knob();

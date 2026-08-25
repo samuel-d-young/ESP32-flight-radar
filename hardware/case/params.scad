@@ -52,9 +52,9 @@ aperture_d     = panel_active_d - 2 * bezel_overlap;
 ring_engrave_d   = 0.6;    // tick/numeral depth
 tick_minor_len   = 2.2;    // every 10 deg
 tick_major_len   = 4.5;    // every 30 deg, where the numerals are
-tick_minor_w     = 0.9;
-tick_major_w     = 1.4;
-numeral_size     = 4.2;
+tick_minor_w     = 1.6;
+tick_major_w     = 2.4;
+numeral_size     = 4.6;
 numeral_font     = "DejaVu Sans:style=Bold";
 legend_font      = "DejaVu Sans:style=Bold";
 

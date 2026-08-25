@@ -27,14 +27,18 @@ inner_d     = head_od - 2 * wall;       // can bore
 r_tick_out = head_od / 2 - 1.6;
 r_num      = r_tick_out - tick_major_len - numeral_size / 2 - 1.2;
 
-module bearing_pattern_2d() {
+// The compass card as a 2-D shape, so the same geometry can be engraved into a
+// face or extruded as a second-filament inlay. r_tick is the OUTER end of the
+// ticks; they grow inward from there.
+module compass_card_2d(r_tick, tw_minor, tw_major, len_minor, len_major,
+                       r_numerals, num_size) {
     for (i = [0 : 35]) {
         a     = i * 10;
         major = (i % 3 == 0);
-        len   = major ? tick_major_len : tick_minor_len;
-        w     = major ? tick_major_w   : tick_minor_w;
+        len   = major ? len_major : len_minor;
+        w     = major ? tw_major  : tw_minor;
         rotate([0, 0, -a])
-            translate([0, r_tick_out - len / 2, 0])
+            translate([0, r_tick - len / 2, 0])
                 square([w, len], center = true);
     }
     for (i = [0 : 11]) {
@@ -42,13 +46,18 @@ module bearing_pattern_2d() {
         // 36 at north, then 03, 06, 09 ... the way a compass card is marked.
         n = (i == 0) ? 36 : i * 3;
         rotate([0, 0, -a])
-            translate([0, r_num, 0])
+            translate([0, r_numerals, 0])
                 text(str(n < 10 ? "0" : "", n),
-                     size   = numeral_size,
+                     size   = num_size,
                      font   = numeral_font,
                      halign = "center",
                      valign = "center");
     }
+}
+
+module bearing_pattern_2d() {
+    compass_card_2d(r_tick_out, tick_minor_w, tick_major_w,
+                    tick_minor_len, tick_major_len, r_num, numeral_size);
 }
 
 module bearing_engraving() {
@@ -56,6 +65,16 @@ module bearing_engraving() {
         translate([0, 0, -eps])
             linear_extrude(ring_engrave_d + eps)
                 bearing_pattern_2d();
+}
+
+// The same card as a solid, filling that recess exactly. Printed as part of the
+// bezel and assigned filament 2 — the way the clock's numerals are done, rather
+// than as a print of its own. Load both STLs at the origin; they are already in
+// the same frame, and an inlay in one print needs no fit clearance.
+module bearing_card() {
+    mirror([1, 0, 0])
+        linear_extrude(ring_engrave_d)
+            bearing_pattern_2d();
 }
 
 // A short legend, engraved upright. Used on the option bodies rather than on

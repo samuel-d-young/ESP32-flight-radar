@@ -1,13 +1,16 @@
 # Flight Deck — desk radar cases
 
-Three printable desk enclosures for the round-panel Flight Deck build, all
-sharing one bezel.
+**Option 1, the PPI Console, is the chosen design.** Options 2 and 3 stay in the
+repo as alternates; all three share one bezel, so switching later is one body
+print rather than a redesign.
+
+Three printable desk enclosures for the round-panel Flight Deck build.
 
 | | Option 1 — **PPI Console** | Option 2 — **Panel Instrument** | Option 3 — **Gimbal Scope** |
 |---|---|---|---|
 | Reads as | Cold War radar console | gauge pulled from a cockpit | searchlight / theodolite |
 | Envelope (W×D×H) | 104 × 87 × 112 mm | 140 × 66 × 126 mm | 112 × 112 × 112 mm |
-| Printed parts | body, bezel, 2 × knob | instrument, panel stand, bezel | scope can, yoke base, bezel |
+| Printed parts | body, bezel + card, 2 × knob | instrument, panel stand, bezel | scope can, yoke base, bezel |
 | Model volume | 148 cm³ | 182 cm³ | 132 cm³ |
 | Rough filament | 92–114 g | 113–140 g | 82–102 g |
 | Screen angle | fixed 18° | fixed 15° | adjustable, friction pivots |
@@ -97,9 +100,16 @@ bezel dominates.
 ## Printing
 
 - **Layer** 0.2 mm, **perimeters** 3, **infill** 15 % gyroid.
-- **Bezel** — face down on the plate. The compass card is engraved 0.6 mm into
-  that face, and printing it against smooth PEI is what makes the numerals
-  legible. No supports.
+- **Bezel + card** — face down on the plate, printed together as **two
+  filaments**, the way the clock's numerals are done. `shared_bezel.stl` carries
+  a 0.6 mm recess and `shared_bezel_card.stl` fills it exactly; load both at the
+  origin — they are already in the same frame and an inlay needs no fit
+  clearance — then assign the card to filament 2. Ticks are 1.6 mm wide (2.4 on
+  the majors), which is what makes them survive a colour change; the 0.9 mm
+  ticks this started with were two perimeters of a 0.4 nozzle and would not
+  have. No supports.
+- Single-filament fallback: print `shared_bezel.stl` alone and the card stays a
+  0.6 mm engraving. Legible, but it reads as shadow rather than contrast.
 - **Option 1 body** — base down. The 18° slope is self-supporting; the circular
   scope recess needs a little support inside it. Everything else is clear.
 - **Option 2 instrument** — flange down. **Panel stand** — plate face down, so
@@ -137,7 +147,7 @@ change `insert_hole_d` — do not force them.
    There is no OTA in this firmware, so that lead is the only way to reflash
    without taking the bezel off again.
 4. Connect the panel ribbon, then seat the panel into the bezel pocket, glass
-   toward the engraved face. The ribbon exits through the slot at the top.
+   toward the card face. The ribbon exits through the slot at the top.
 5. Offer the bezel up to the body and drive the four M3 × 12 from the front.
    Snug, not tight — you are pulling against printed posts.
 6. Option 2: four M3 × 16 through the instrument's corners into the panel stand.
@@ -173,5 +183,5 @@ wall along a line rather than overlapping it.
 | `option1_ppi_console.scad` | console body, control knob |
 | `option2_panel_instrument.scad` | instrument, riveted panel stand |
 | `option3_gimbal_scope.scad` | scope can, yoke and base |
-| `stl/` | exported parts, ready to slice |
+| `stl/` | exported parts, ready to slice — `shared_bezel` + `shared_bezel_card` are one two-filament print |
 | `renders/` | the images used in the design write-up |
