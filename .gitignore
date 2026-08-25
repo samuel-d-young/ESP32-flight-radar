@@ -1,0 +1,2 @@
+# local build secrets — copy build_config.h.example and fill in your own
+flight_deck/build_config.h

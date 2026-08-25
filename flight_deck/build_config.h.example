@@ -1,0 +1,38 @@
+// build_config.h — per-flash build settings. Set these before uploading.
+//
+// COPY THIS FILE TO `build_config.h` AND FILL IN YOUR OWN VALUES.
+// `build_config.h` is gitignored so your WiFi password and API secret never
+// get committed. The sketch will not compile until you create it.
+#pragma once
+
+// ---- which physical board is this module? (row in BOARD_PROFILES[]) ----
+//   0 = 3.5" ST7796/ILI9486 480x320 parallel hub board  (needs Arduino_GFX)
+//   1 = 1.85" ST77916 QSPI round board                  (bundled native driver)
+//   2 = 2.1" GC9B72 360x360 round satellite             (needs Arduino_GFX)
+//   3 = 1.9" ST7789 170x320 bar satellite               (needs Arduino_GFX)
+// >>> SET THIS PER BOARD BEFORE EACH FLASH <<<
+#define ACTIVE_BOARD 3
+
+// Arduino_GFX is now ALWAYS compiled in: one image drives every panel, and
+// the integrated 1.85" ST77916 unit is auto-detected at boot (TCA9554 probe),
+// so ACTIVE_BOARD only matters for the dev-board panels (0/2/3).
+#define USE_ARDUINO_GFX 1
+
+// ---- onboard status LED (the WS2812 "neopixel" on the back of the S3 board) ----
+// Most dual-Type-C ESP32-S3 core boards have it on GPIO 48 (a few revisions use
+// GPIO 38 — change this if it stays dark). Set -1 to disable entirely.
+// Patterns are documented at the top of led_status.cpp.
+#define STATUS_LED_PIN    48
+#define STATUS_LED_BRIGHT 40      // 0-255; it's bright, keep it modest
+
+// ---- WiFi (first boot) ----
+// Set your network here for the first flash; it is copied into the saved config
+// and used from then on (until the Improv/captive setup portal is ported).
+#define WIFI_SSID  "YOUR_WIFI_SSID"
+#define WIFI_PASS  "YOUR_WIFI_PASSWORD"
+
+// ---- OpenSky credentials (optional, only for cfg.source == 3) ----
+// Anonymous works with a small daily quota; a free API client id/secret gives
+// much more. Leave empty for anonymous, or to use adsb.lol (source 0, no key).
+#define OPENSKY_ID     ""
+#define OPENSKY_SECRET ""
