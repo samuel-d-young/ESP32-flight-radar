@@ -22,6 +22,12 @@ Then set `WIFI_SSID` / `WIFI_PASS` and `ACTIVE_BOARD` in it, open
 [`flight_deck/README_FIRMWARE.md`](flight_deck/README_FIRMWARE.md) for board
 settings, libraries, and wiring.
 
+The 2.1" 360x360 round panel (`ACTIVE_BOARD 2`) is a Galaxycore **GC9B72**, and
+no display library ships a model for it — the driver lives in
+`flight_deck/Arduino_GC9B72.{h,cpp}`.
+[`docs/GC9B72-360x360.md`](docs/GC9B72-360x360.md) has the 10-pin FPC order, bus
+settings, provenance, and the traps that panel sets.
+
 ## 2. The web installer (everything else at the root)
 
 The older browser-flashing site described below — prebuilt `.bin` files for
