@@ -1,4 +1,37 @@
-# Flight Radar — web installer (3 hardware variants)
+# ESP32 Flight Radar / Flight Deck
+
+This repo holds **two separate things**. Pick the one you want:
+
+## 1. `flight_deck/` — current firmware (start here)
+
+The modular **Flight Deck** build: one Arduino sketch, one image for every
+module. Canvas HAL, a mode registry with 8 modes (radar, closest, weather,
+map3d, zulu, departures, status, options), 4 board profiles, live ADS-B on a
+background task, and an mDNS hub-election + multicast mesh. Targets **ESP32-S3**.
+
+**To flash it, you must create `build_config.h` first — it is not in the repo**
+(it holds WiFi and API secrets, so it is gitignored):
+
+```bash
+cd flight_deck
+cp build_config.h.example build_config.h
+```
+
+Then set `WIFI_SSID` / `WIFI_PASS` and `ACTIVE_BOARD` in it, open
+`flight_deck.ino` in the Arduino IDE, and follow
+[`flight_deck/README_FIRMWARE.md`](flight_deck/README_FIRMWARE.md) for board
+settings, libraries, and wiring.
+
+## 2. The web installer (everything else at the root)
+
+The older browser-flashing site described below — prebuilt `.bin` files for
+GC9A01 / ILI9341 / ESP32-4848S040 boards, flashed over Web Serial. It predates
+`flight_deck/` and covers different hardware. Superseded for ESP32-S3 work, but
+kept because it still serves those three board variants.
+
+---
+
+## Flight Radar — web installer (3 hardware variants)
 
 A static site that flashes Flight Radar firmware to any of three real,
 compiled builds directly from the browser, using

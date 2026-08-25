@@ -8,7 +8,13 @@ One Arduino sketch, one image for every module. What a module *is* = `cfg.modeId
 in a background task and multicasts it to the mesh. No demo generator.
 
 ## Before flashing (required)
-1. Open `build_config.h` and set **`WIFI_SSID` / `WIFI_PASS`** (and optional `OPENSKY_ID/SECRET`).
+1. **Create `build_config.h` first — it is not in the repo.** It holds WiFi and API
+   secrets, so it is gitignored; the build will fail with *"build_config.h: No such
+   file or directory"* until you make it:
+   ```bash
+   cp build_config.h.example build_config.h
+   ```
+   Then open it and set **`WIFI_SSID` / `WIFI_PASS`** (and optional `OPENSKY_ID/SECRET`).
 2. Check `ACTIVE_BOARD` (1 = the 1.85″ ST77916 board you have now; 0 = 3.5″ parallel when it arrives).
 3. Data source: default is keyless **adsb.lol** (`cfg.source=0`) so it shows traffic with no account. Optional: switch to adsb.fi (1), airplanes.live (2), or OpenSky (3, add `OPENSKY_ID/SECRET` for a usable quota) via the portal `POST /api/config?source=N`.
 
