@@ -124,7 +124,7 @@ openscad -o out.stl -D 'PART="body"' option1_ppi_console.scad
 ```
 
 `PART` is `"assembly"` (default, for looking at), or a named part. Renders in
- `renders/` were made with the same binary:
+`renders/` were made with the same binary:
 
 ```bash
 xvfb-run -a openscad -o hero.png --imgsize=1000,840 \
@@ -147,4 +147,4 @@ wall along a line rather than overlapping it.
 | `option2_panel_instrument.scad` | instrument, riveted panel stand |
 | `option3_gimbal_scope.scad` | scope can, yoke and base |
 | `stl/` | exported parts, ready to slice |
-|  `renders/` | the images used in the design write-up |
+| `renders/` | the images used in the design write-up |
