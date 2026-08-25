@@ -59,13 +59,17 @@ its 80 mm outside diameter, so the compass ring simply gets wider and the scope
 smaller. That still looks right — arguably more like a real PPI, where the
 bezel dominates.
 
-> **Wiring note, GC9B72.** `flight_deck/board_profiles.h` profile 2 lists
-> `dc = 9, rst = 8`, but the verified ESPHome bring-up in
-> [esphome-gc9b72-360x360](https://github.com/samuel-d-young/esphome-gc9b72-360x360)
-> used **DC = GPIO13, RST = GPIO14, BL = GPIO21**. Clock, MOSI and CS agree
-> (12 / 11 / 10). Wire to whichever you intend to build against and make the two
-> agree before you close the case up — this is a five-minute check now and a
-> disassembly later.
+> **Wiring note, GC9B72 — still open after the init-table fix.** `4e82146` on
+> main replaced the unverified GC9B72 init table with the hardware-verified one
+> from [esphome-gc9b72-360x360](https://github.com/samuel-d-young/esphome-gc9b72-360x360).
+> That was the register half of the problem. The **pin half is untouched**:
+> `flight_deck/board_profiles.h` profile 2 still lists `dc = 9, rst = 8`, where
+> the bring-up that verified the table used **DC = GPIO13, RST = GPIO14,
+> BL = GPIO21**. Clock, MOSI and CS agree (12 / 11 / 10).
+>
+> A correct init table clocked out on the wrong DC line fails the same way a
+> wrong table does, so decide which map you are building to and make the two
+> agree before you close the case up. Five minutes now, a disassembly later.
 
 ## Printing
 
