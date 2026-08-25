@@ -1,0 +1,150 @@
+# Flight Deck — desk radar cases
+
+Three printable desk enclosures for the round-panel Flight Deck build, all
+sharing one bezel.
+
+| | Option 1 — **PPI Console** | Option 2 — **Panel Instrument** | Option 3 — **Gimbal Scope** |
+|---|---|---|---|
+| Reads as | Cold War radar console | gauge pulled from a cockpit | searchlight / theodolite |
+| Envelope (W×D×H) | 104 × 87 × 112 mm | 140 × 66 × 126 mm | 112 × 112 × 112 mm |
+| Printed parts | body, bezel, 2 × knob | instrument, panel stand, bezel | scope can, yoke base, bezel |
+| Model volume | 148 cm³ | 182 cm³ | 132 cm³ |
+| Rough filament | 92–114 g | 113–140 g | 82–102 g |
+| Screen angle | fixed 18° | fixed 15° | adjustable, friction pivots |
+| Supports | a few in the scope recess | none | none |
+
+Filament figures assume 3 perimeters and 15 % infill in PLA — slice it yourself
+before buying a roll.
+
+## Status — read this first
+
+The geometry is **verified manifold and nothing more.** Every part exports from
+OpenSCAD as a single closed solid with no warnings, which is what makes it
+sliceable. None of it has been printed, and nothing has been test-fitted against
+real hardware, because the panel and dev-board dimensions in `params.scad` are
+the *nominal* sizes for these modules rather than numbers taken off your parts
+with calipers.
+
+Round TFT modules vary by more than a millimetre between vendors selling the
+same panel, and module outer diameter is the dimension the entire case keys off.
+**Measure first, then print the bezel on its own as a fit check.** It is 13 cm³
+and about 25 minutes.
+
+## The five measurements
+
+Take these, put them in `params.scad`, and the rest follows.
+
+| Measure | Variable | Ships as (2.1″ GC9B72) |
+|---|---|---|
+| Panel module outer diameter | `panel_od` | 57.00 mm |
+| Panel lit area diameter | `panel_active_d` | 53.34 mm |
+| Panel total thickness, glass to back, ignoring the ribbon | `panel_thick` | 3.20 mm |
+| Dev board PCB length × width | `board_l`, `board_w` | 63.0 × 25.5 mm |
+| Dev board total stack, PCB back to tallest component | `board_stack` | 13.0 mm |
+
+`board_l`/`board_w` matter more than they look: at 63 mm the board's corners
+already reach r = 36.5 mm inside a 37.6 mm bore. A longer board does not fit the
+tray, and the fix is to lay it flat with `board_tray(..., 0)` and bring the lead
+out of the side instead.
+
+## Which panel
+
+`PANEL = 0` in `params.scad` is the **2.1″ GC9B72 360×360** — the same panel as
+the Home Assistant wall clock, and `ACTIVE_BOARD 2` in the firmware's
+`build_config.h`.
+
+`PANEL = 1` switches every part to the **1.85″ ST77916** you already have
+(`ACTIVE_BOARD 1`). The case rebuilds around the smaller module; the bezel keeps
+its 80 mm outside diameter, so the compass ring simply gets wider and the scope
+smaller. That still looks right — arguably more like a real PPI, where the
+bezel dominates.
+
+> **Wiring note, GC9B72.** `flight_deck/board_profiles.h` profile 2 lists
+> `dc = 9, rst = 8`, but the verified ESPHome bring-up in
+> [esphome-gc9b72-360x360](https://github.com/samuel-d-young/esphome-gc9b72-360x360)
+> used **DC = GPIO13, RST = GPIO14, BL = GPIO21**. Clock, MOSI and CS agree
+> (12 / 11 / 10). Wire to whichever you intend to build against and make the two
+> agree before you close the case up — this is a five-minute check now and a
+> disassembly later.
+
+## Printing
+
+- **Layer** 0.2 mm, **perimeters** 3, **infill** 15 % gyroid.
+- **Bezel** — face down on the plate. The compass card is engraved 0.6 mm into
+  that face, and printing it against smooth PEI is what makes the numerals
+  legible. No supports.
+- **Option 1 body** — base down. The 18° slope is self-supporting; the circular
+  scope recess needs a little support inside it. Everything else is clear.
+- **Option 2 instrument** — flange down. **Panel stand** — plate face down, so
+  the two brackets rise off the bed. Neither needs support.
+- **Option 3 scope can** — rear face down, walls vertical. **Yoke base** — base
+  down, arms vertical. Neither needs support.
+- Two colours look far better than one: light body, black bezel. The bezel is a
+  separate print anyway.
+
+Slowing the first two layers under the bezel helps the engraving.
+
+## Bill of materials
+
+| Qty | Item | For |
+|---|---|---|
+| 4 | M3 heat-set inserts, 4.6 mm OD × 5.7 mm | bezel to body, every option |
+| 4 | M3 × 12 socket or button head | as above — heads stay proud on the bezel, that is the look |
+| 2 | M3 heat-set inserts + M3 × 10 | option 3 pivots only |
+| 4 | M3 × 16 | option 2, instrument to panel stand |
+| 4 | M3 heat-set inserts | option 2, in the panel stand |
+| 3–4 | Ø12 stick-on rubber feet | recesses are modelled |
+| 1 | USB-C lead, slim moulding | supply and reflashing |
+
+Insert bores are 4.20 mm for a 4.60 mm insert. If yours are a different size,
+change `insert_hole_d` — do not force them.
+
+## Assembly
+
+1. Press the four M3 inserts into the body's posts. Iron at 200 °C, straight in,
+   let it cool before you pull away.
+2. Drop the ESP32-S3 into the tray, component side toward the panel. It is a
+   slip fit; a strip of foam on top of it before the panel goes in stops any
+   rattle.
+3. Plug the USB-C lead in and feed it out through the slot. **Leave it in.**
+   There is no OTA in this firmware, so that lead is the only way to reflash
+   without taking the bezel off again.
+4. Connect the panel ribbon, then seat the panel into the bezel pocket, glass
+   toward the engraved face. The ribbon exits through the slot at the top.
+5. Offer the bezel up to the body and drive the four M3 × 12 from the front.
+   Snug, not tight — you are pulling against printed posts.
+6. Option 2: four M3 × 16 through the instrument's corners into the panel stand.
+   Option 3: the two pivot screws set the tilt friction — tighten until the head
+   stays where you put it.
+
+## Rebuilding
+
+```bash
+openscad -o out.stl -D 'PART="body"' option1_ppi_console.scad
+```
+
+`PART` is `"assembly"` (default, for looking at), or a named part. Renders in
+`renders/` were made with the same binary:
+
+```bash
+xvfb-run -a openscad -o hero.png --imgsize=1000,840 \
+  --camera=0,-4,56,70,0,22,560 --projection=p option1_ppi_console.scad
+```
+
+Check any change with `grep Volumes` on the export. **A healthy part reports
+`Volumes: 2`** — one solid plus the outside. Anything higher means a piece has
+come adrift and will print as loose plastic in the middle of your case; that
+happened twice while these were being built, both times because a boss met the
+wall along a line rather than overlapping it.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `params.scad` | every dimension worth changing |
+| `common.scad` | bezel, compass engraving, board tray, cable slot, socket boss |
+| `option1_ppi_console.scad` | console body, control knob |
+| `option2_panel_instrument.scad` | instrument, riveted panel stand |
+| `option3_gimbal_scope.scad` | scope can, yoke and base |
+| `stl/` | exported parts, ready to slice |
+| `renders/` | the images used in the design write-up |
