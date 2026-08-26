@@ -8,6 +8,7 @@
 #include "net_mesh.h"
 #include "themes.h"
 #include "acfields.h"
+#include "board_profiles.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
@@ -48,6 +49,17 @@ static String selOpt(int val, int cur, const char* label) {
   return "<option value='" + String(val) + "'" + (val == cur ? " selected" : "") + ">" + label + "</option>";
 }
 static const char* chk(bool b) { return b ? " checked" : ""; }
+
+// Portal palette. Every page's CSS reads these variables, so light/dark is a
+// single switch. The layout editor's canvas preview keeps its own dark colours
+// on purpose -- it is a picture of the device screen, not of this page.
+static String uiVars() {
+  if (cfg.uiLight)
+    return F(":root{--bg:#f2f5f3;--fg:#0f1a15;--fg2:#000;--ac:#0b7a3d;--card:#ffffff;"
+             "--line:#ccd8d1;--dim:#5b6d64;--inp:#ffffff;--onac:#ffffff;--sat:#7d8d85}");
+  return F(":root{--bg:#06090a;--fg:#e9f3ee;--fg2:#ffffff;--ac:#39ff8a;--card:#0b100e;"
+           "--line:#1c2622;--dim:#74867e;--inp:#0d1412;--onac:#04130a;--sat:#5a6b63}");
+}
 static String htmlEsc(const char* s) {
   String o; for (; *s; s++) { char c = *s;
     if (c=='<') o+="&lt;"; else if (c=='>') o+="&gt;"; else if (c=='&') o+="&amp;";
@@ -91,14 +103,21 @@ static void hSetMode() {
   sendJson("{\"ok\":true,\"mode\":\"" + String(cfg.modeId) + "\"}");
 }
 static void hConfig() {
+  bool boardReboot = false;
   if (srv.method() == HTTP_POST) {
     if (srv.hasArg("lat"))   cfg.lat   = srv.arg("lat").toFloat();
     if (srv.hasArg("lon"))   cfg.lon   = srv.arg("lon").toFloat();
     if (srv.hasArg("range")) cfg.rangeNm = srv.arg("range").toFloat();
     if (srv.hasArg("source"))cfg.source= srv.arg("source").toInt();
     if (srv.hasArg("theme")) cfg.theme = srv.arg("theme").toInt();
+    if (srv.hasArg("light")) cfg.uiLight = (srv.arg("light").toInt() != 0);
     if (srv.hasArg("role"))  cfg.role  = srv.arg("role").toInt();
     if (srv.hasArg("name"))  strlcpy(cfg.moduleName, srv.arg("name").c_str(), sizeof(cfg.moduleName));
+    if (srv.hasArg("board")) {          // panel type; -1 (or junk) = auto-detect
+      int b = srv.arg("board").toInt();
+      if (b < 0 || b >= N_BOARD_PROFILES) b = -1;
+      if (b != cfg.boardOverride) { cfg.boardOverride = (int8_t)b; boardReboot = true; }
+    }
     sanitizeConfig(); saveConfig();
   }
   String j = "{";
@@ -106,9 +125,16 @@ static void hConfig() {
   j += "\"lat\":" + String(cfg.lat, 4) + ",\"lon\":" + String(cfg.lon, 4) + ",";
   j += "\"range\":" + String(cfg.rangeNm, 0) + ",\"source\":" + String(cfg.source) + ",";
   j += "\"theme\":" + String(cfg.theme) + ",\"fetchSec\":" + String(cfg.fetchSec) + ",";
-  j += "\"role\":" + String(cfg.role) + ",\"isHub\":" + String(meshIsHub() ? "true" : "false");
+  j += "\"role\":" + String(cfg.role) + ",\"isHub\":" + String(meshIsHub() ? "true" : "false") + ",";
+  j += "\"light\":" + String(cfg.uiLight ? 1 : 0) + ",";
+  j += "\"board\":" + String((int)cfg.boardOverride) + ",";
+  j += "\"boardProfile\":" + String((int)cfg.boardProfile) + ",";
+  j += "\"boardName\":\"" + String(BOARD_PROFILES[cfg.boardProfile].name) + "\"";
   j += "}";
   sendJson(j);
+  // answer first: the panel driver only binds during boot, so a new choice
+  // needs a restart before it can take effect
+  if (boardReboot) { delay(400); ESP.restart(); }
 }
 static void hIdentify() { g_identifyUntil = millis() + 3000; sendJson("{\"ok\":true}"); }
 static void hStatus() {
@@ -150,19 +176,21 @@ static void hSettings() {
   bool hub = meshIsHub();
   String h; h.reserve(15000);
   h += F("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>Flight Deck</title><style>"
-    "body{font-family:sans-serif;background:#06090a;color:#e9f3ee;max-width:560px;margin:22px auto;padding:0 18px}"
-    "h2{color:#39ff8a;margin-bottom:2px}.sub{color:#74867e;font-size:13px;margin-top:0}"
-    "h3{color:#39ff8a;font-size:14px;letter-spacing:1px;text-transform:uppercase;margin:0 0 4px}"
-    ".card{background:#0b100e;border:1px solid #1c2622;border-radius:12px;padding:16px;margin-top:16px}"
-    "label{display:block;margin-top:12px;color:#74867e;font-size:13px}"
-    "input,select{width:100%;box-sizing:border-box;background:#0d1412;border:1px solid #1c2622;color:#e9f3ee;padding:9px;border-radius:6px;font-size:15px;margin-top:4px}"
+    "<title>Flight Deck</title><style>");
+  h += uiVars();
+  h += F(
+    "body{font-family:sans-serif;background:var(--bg);color:var(--fg);max-width:560px;margin:22px auto;padding:0 18px}"
+    "h2{color:var(--ac);margin-bottom:2px}.sub{color:var(--dim);font-size:13px;margin-top:0}"
+    "h3{color:var(--ac);font-size:14px;letter-spacing:1px;text-transform:uppercase;margin:0 0 4px}"
+    ".card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}"
+    "label{display:block;margin-top:12px;color:var(--dim);font-size:13px}"
+    "input,select{width:100%;box-sizing:border-box;background:var(--inp);border:1px solid var(--line);color:var(--fg);padding:9px;border-radius:6px;font-size:15px;margin-top:4px}"
     ".row{display:flex;gap:10px}.row>div{flex:1}.row3{display:flex;gap:10px}.row3>div{flex:1}"
-    ".chk{display:flex;align-items:center;gap:8px;margin-top:10px;color:#e9f3ee;font-size:14px}.chk input{width:auto;margin:0}"
+    ".chk{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--fg);font-size:14px}.chk input{width:auto;margin:0}"
     ".chkgrid{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}"
-    "button{margin-top:18px;width:100%;background:#39ff8a;color:#04130a;border:none;padding:12px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}"
-    ".alt{background:#1c2622;color:#e9f3ee}.pill{display:inline-block;padding:.1em .6em;border-radius:1em;font-size:12px;color:#04130a}"
-    ".ip{font-family:monospace;color:#39ff8a}.note{color:#74867e;font-size:12px;margin:6px 0 0}"
+    "button{margin-top:18px;width:100%;background:var(--ac);color:var(--onac);border:none;padding:12px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}"
+    ".alt{background:var(--line);color:var(--fg)}.pill{display:inline-block;padding:.1em .6em;border-radius:1em;font-size:12px;color:var(--onac)}"
+    ".ip{font-family:monospace;color:var(--ac)}.note{color:var(--dim);font-size:12px;margin:6px 0 0}"
     "</style></head><body><h2>Flight Deck</h2><p class='sub'><span class='ip'>");
   h += WiFi.localIP().toString();
   h += F("</span> &middot; role <span class='pill' style='background:");
@@ -184,7 +212,18 @@ static void hSettings() {
   h += selOpt(0, cfg.role, "Auto (elect lowest-MAC)");
   h += selOpt(1, cfg.role, "Force this module as HUB");
   h += selOpt(2, cfg.role, "Force SATELLITE (never hub)");
-  h += F("</select><p class='note'>Pick one module as Force-HUB, or leave all on Auto. The hub fetches ADS-B and multicasts it to the rest.</p></div>");
+  h += F("</select><p class='note'>Pick one module as Force-HUB, or leave all on Auto. The hub fetches ADS-B and multicasts it to the rest.</p>");
+  // Panel type. Normally probed at boot; this overrides it for boards the probe
+  // cannot identify, so a panel swap no longer means reflashing over USB.
+  h += F("<label>Display type</label><select name='board'>");
+  h += selOpt(-1, (int)cfg.boardOverride, "Auto-detect (recommended)");
+  for (int i = 0; i < N_BOARD_PROFILES; i++)
+    h += selOpt(i, (int)cfg.boardOverride, BOARD_PROFILES[i].name);
+  h += F("</select><p class='note'>Now driving: ");
+  h += htmlEsc(BOARD_PROFILES[cfg.boardProfile].name);
+  h += F(". Changing this reboots the module. If you pick the wrong panel the "
+         "screen may come up blank &mdash; WiFi still works, so reopen this page "
+         "by IP and set it back to Auto-detect.</p></div>");
 
   // ---- Location & data ----
   h += F("<div class='card'><h3>Location &amp; data</h3>");
@@ -253,6 +292,9 @@ static void hSettings() {
   // ---- Display ----
   h += F("<div class='card'><h3>Display</h3><label>Theme</label><select name='theme'>");
   for (int i = 0; i < 5; i++) h += selOpt(i, cfg.theme, THEME_NAME[i]);
+  h += F("</select><label>This web portal</label><select name='uilight'>");
+  h += selOpt(0, cfg.uiLight ? 1 : 0, "Dark");
+  h += selOpt(1, cfg.uiLight ? 1 : 0, "Light");
   h += F("</select><label>Screen rotation</label><select name='rot'>");
   const int rots[] = {0, 90, 180, 270}; const char* rotN[] = {"0&deg;", "90&deg;", "180&deg;", "270&deg;"};
   for (int i = 0; i < 4; i++) h += selOpt(rots[i], cfg.rotDeg, rotN[i]);
@@ -430,6 +472,12 @@ static void hSave() {
   if (s.hasArg("name"))  strlcpy(cfg.moduleName, s.arg("name").c_str(), sizeof(cfg.moduleName));
   if (s.hasArg("mode") && s.arg("mode") != cfg.modeId) setActiveMode(s.arg("mode").c_str(), canvas);
   if (s.hasArg("role"))  cfg.role     = s.arg("role").toInt();
+  bool boardChanged = false;
+  if (s.hasArg("board")) {
+    int b = s.arg("board").toInt();
+    if (b < 0 || b >= N_BOARD_PROFILES) b = -1;
+    if (b != cfg.boardOverride) { cfg.boardOverride = (int8_t)b; boardChanged = true; }
+  }
   if (s.hasArg("lat"))   cfg.lat      = s.arg("lat").toFloat();
   if (s.hasArg("lon"))   cfg.lon      = s.arg("lon").toFloat();
   if (s.hasArg("range")) cfg.rangeNm  = s.arg("range").toFloat();
@@ -442,6 +490,7 @@ static void hSave() {
   if (s.hasArg("frkey")) strlcpy(cfg.frKey, s.arg("frkey").c_str(), sizeof(cfg.frKey));
   if (s.hasArg("units")) cfg.units    = s.arg("units").toInt();
   if (s.hasArg("theme")) cfg.theme    = s.arg("theme").toInt();
+  if (s.hasArg("uilight")) cfg.uiLight = (s.arg("uilight").toInt() != 0);
   if (s.hasArg("rot"))   cfg.rotDeg   = s.arg("rot").toInt();
   if (s.hasArg("sstep")) cfg.sweepStep= s.arg("sstep").toInt();
   if (s.hasArg("blip"))  cfg.blip     = s.arg("blip").toInt();
@@ -517,6 +566,12 @@ static void hSave() {
     cfg.closestFields = cf; cfg.depFields = df;
   }
   sanitizeConfig(); saveConfig();
+  if (boardChanged) {            // panel driver binds at boot -- restart to apply
+    srv.send(200, "text/html",
+             "<meta http-equiv='refresh' content='8;url=/'>Display type saved. Rebooting&hellip;");
+    delay(400); ESP.restart();
+    return;
+  }
   srv.sendHeader("Location", "/");
   srv.send(303, "text/plain", "saved");
 }
@@ -540,14 +595,16 @@ static void hReboot() {
 static void hDash() {
   String h; h.reserve(4200);
   h += F("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>Flight Deck</title><style>"
-    "body{font-family:sans-serif;background:#06090a;color:#e9f3ee;max-width:640px;margin:22px auto;padding:0 18px}"
-    "h2{color:#39ff8a;margin-bottom:2px}.sub{color:#74867e;font-size:13px;margin-top:0}"
-    ".card{background:#0b100e;border:1px solid #1c2622;border-radius:12px;padding:14px 16px;margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}"
-    ".nm{font-weight:700;font-size:16px}.ip{font-family:monospace;color:#74867e;font-size:12px}"
-    ".pill{padding:.1em .6em;border-radius:1em;font-size:12px;color:#04130a;background:#39ff8a}.sat{background:#5a6b63;color:#e9f3ee}"
-    "select{background:#0d1412;border:1px solid #1c2622;color:#e9f3ee;padding:7px;border-radius:6px;font-size:14px}"
-    "button,a.btn{background:#1c2622;color:#e9f3ee;border:none;padding:7px 12px;border-radius:6px;font-size:13px;cursor:pointer;text-decoration:none}"
+    "<title>Flight Deck</title><style>");
+  h += uiVars();
+  h += F(
+    "body{font-family:sans-serif;background:var(--bg);color:var(--fg);max-width:640px;margin:22px auto;padding:0 18px}"
+    "h2{color:var(--ac);margin-bottom:2px}.sub{color:var(--dim);font-size:13px;margin-top:0}"
+    ".card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}"
+    ".nm{font-weight:700;font-size:16px}.ip{font-family:monospace;color:var(--dim);font-size:12px}"
+    ".pill{padding:.1em .6em;border-radius:1em;font-size:12px;color:var(--onac);background:var(--ac)}.sat{background:var(--sat);color:var(--fg)}"
+    "select{background:var(--inp);border:1px solid var(--line);color:var(--fg);padding:7px;border-radius:6px;font-size:14px}"
+    "button,a.btn{background:var(--line);color:var(--fg);border:none;padding:7px 12px;border-radius:6px;font-size:13px;cursor:pointer;text-decoration:none}"
     ".spacer{flex:1}</style></head><body>"
     "<h2>Flight Deck</h2><p class='sub'>every module on the LAN &mdash; set what each one shows.<br>"
     "<a style='color:#39ff8a' href='/settings'>settings</a> &middot; <a style='color:#39ff8a' href='/layout'>layout editor</a></p>"
@@ -575,15 +632,17 @@ static void hDash() {
 static void hLayout() {
   String h; h.reserve(4600);
   h += F("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>Layout</title><style>"
-    "body{font-family:sans-serif;background:#06090a;color:#e9f3ee;max-width:520px;margin:20px auto;padding:0 16px}"
-    "h2{color:#39ff8a;margin:.2em 0}.sub{color:#74867e;font-size:13px}"
-    "select,button{background:#0d1412;color:#e9f3ee;border:1px solid #1c2622;border-radius:6px;padding:8px;font-size:15px}"
-    "button{cursor:pointer}#pv{position:relative;width:300px;height:300px;margin:16px auto;background:#0b100e;border:1px solid #1c2622;overflow:hidden}"
-    ".el{position:absolute;transform:translate(-50%,-50%);padding:2px 6px;background:rgba(57,255,138,.15);border:1px solid #39ff8a;color:#e9f3ee;white-space:nowrap;cursor:move;touch-action:none;border-radius:4px}"
-    ".el.sel{background:rgba(57,255,138,.4);border-color:#fff}"
+    "<title>Layout</title><style>");
+  h += uiVars();
+  h += F(
+    "body{font-family:sans-serif;background:var(--bg);color:var(--fg);max-width:520px;margin:20px auto;padding:0 16px}"
+    "h2{color:var(--ac);margin:.2em 0}.sub{color:var(--dim);font-size:13px}"
+    "select,button{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:15px}"
+    "button{cursor:pointer}#pv{position:relative;width:300px;height:300px;margin:16px auto;background:var(--card);border:1px solid var(--line);overflow:hidden}"
+    ".el{position:absolute;transform:translate(-50%,-50%);padding:2px 6px;background:rgba(57,255,138,.15);border:1px solid var(--ac);color:var(--fg);white-space:nowrap;cursor:move;touch-action:none;border-radius:4px}"
+    ".el.sel{background:rgba(57,255,138,.4);border-color:var(--fg2)}"
     "#ctl{min-height:44px;font-size:14px}#ctl .r{margin-top:6px;display:flex;gap:8px;align-items:center}"
-    "a{color:#39ff8a}</style></head><body>"
+    "a{color:var(--ac)}</style></head><body>"
     "<h2>Layout editor</h2><p class='sub'>Drag elements on the module preview. Tap one to resize or hide, then Save.</p>"
     "<label>Mode </label><select id='mode'><option value='radar'>Radar</option><option value='closest'>Closest</option>"
     "<option value='departures'>Departures</option><option value='status'>Status</option><option value='zulu'>Zulu clock</option>"

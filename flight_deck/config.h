@@ -85,12 +85,14 @@ struct Config {
   bool     nightDim    = false; // auto-dim the backlight at night
   uint8_t  nightStart  = 22, nightEnd = 7, nightBright = 15;
   char     hostname[32] = "flightdeck";   // mDNS name -> http://<name>.local
+  bool     uiLight     = false;  // web portal palette: false = dark, true = light
 
   // ---- per-module (local, NOT synced) ----  Module 7 §3
   char     moduleName[24] = "flightdeck";
   char     modeId[16]     = "radar";   // active mode id
   uint8_t  role           = 0;         // 0 auto,1 force-hub,2 force-satellite
-  uint8_t  boardProfile   = 0;         // index into BOARD_PROFILES[]
+  uint8_t  boardProfile   = 0;         // index into BOARD_PROFILES[] (live, set at boot)
+  int8_t   boardOverride  = -1;        // panel forced from the portal; -1 = auto-detect
 
   // ---- mode-specific settings ----
   // closest (M4) + departures (M6): ADS-B field bitmask (see acfields.h AF_*)

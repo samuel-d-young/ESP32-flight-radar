@@ -1,6 +1,8 @@
 // config.cpp — LittleFS persistence for the global+module config.
 #include "config.h"
+#include "board_profiles.h"
 #include <LittleFS.h>
+#include <string.h>
 
 Config cfg;
 static const char* PATH = "/flightdeck.cfg";
@@ -12,7 +14,10 @@ void sanitizeConfig() {
   if (cfg.fetchSec > 120)cfg.fetchSec = 120;
   if (cfg.source > 3)    cfg.source = 3;
   if (cfg.theme  > 4)    cfg.theme  = 0;
-  if (cfg.boardProfile >= 0 && cfg.boardProfile > 8) cfg.boardProfile = 0;
+  // both index BOARD_PROFILES[] -- clamp to its real length, since the panel
+  // can now be picked from the portal (an out-of-range row read past the array)
+  if (cfg.boardProfile >= N_BOARD_PROFILES) cfg.boardProfile = 0;
+  if (cfg.boardOverride < -1 || cfg.boardOverride >= N_BOARD_PROFILES) cfg.boardOverride = -1;
   if (cfg.role   > 2)    cfg.role   = 0;      // 0 auto / 1 hub / 2 satellite
   if (cfg.rings < 2)     cfg.rings  = 2;
   if (cfg.rings > 4)     cfg.rings  = 4;
@@ -167,6 +172,23 @@ static void resetHomeToMelbourneOnce() {
   if (f) { f.write((const uint8_t*)&cfg, sizeof(Config)); f.close(); }
 }
 
+// Every module flashes the same image, so the compiled-in defaults are identical
+// on every board: two modules both claim "flightdeck", which collides on mDNS
+// (ESPmDNS does no conflict resolution, so one of them becomes unreachable by
+// name) and in the router's DHCP client list. Give each board a stable
+// MAC-derived suffix on first boot. Idempotent -- once suffixed the name no
+// longer matches the default, so a name the user set in the portal is kept.
+static void uniquifyNames() {
+  uint64_t mac = ESP.getEfuseMac();          // efuse base MAC; no WiFi init needed
+  unsigned a = (unsigned)((mac >> 24) & 0xFF),
+           b = (unsigned)((mac >> 32) & 0xFF),
+           c = (unsigned)((mac >> 40) & 0xFF);   // = last 3 octets of the STA MAC
+  if (!strcmp(cfg.hostname, "flightdeck"))
+    snprintf(cfg.hostname, sizeof(cfg.hostname), "flightdeck-%02x%02x%02x", a, b, c);
+  if (!strcmp(cfg.moduleName, "flightdeck"))
+    snprintf(cfg.moduleName, sizeof(cfg.moduleName), "flightdeck-%02x%02x%02x", a, b, c);
+}
+
 void loadConfig() {
   if (!LittleFS.begin(true)) return;
   bool ok = false;
@@ -180,6 +202,7 @@ void loadConfig() {
     loadKeys();                   //   keep API keys (OpenSky/AirLabs/FA/FR24)
   } else if (!cfg.ssid[0]) loadWifi();
   sanitizeConfig();
+  uniquifyNames();
   resetHomeToMelbourneOnce();
 }
 

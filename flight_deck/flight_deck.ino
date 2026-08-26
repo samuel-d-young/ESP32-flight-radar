@@ -111,6 +111,7 @@ static void wifiConnect() {
   }
   if (cfg.ssid[0]) {
     WiFi.mode(WIFI_STA);
+    WiFi.setHostname(cfg.hostname);    // must precede begin(); ignored once joined
     WiFi.begin(cfg.ssid, cfg.pass);
     WiFi.setSleep(false);              // modem power-save silently drops multicast (mesh!) and lags joins
     WiFi.setAutoReconnect(true);       // rejoin on its own if the router hiccups
@@ -140,9 +141,18 @@ void setup() {
   Wire.beginTransmission(TCA9554_ADDRESS);
   bool isST77916Unit = (Wire.endTransmission() == 0);
   Wire.end();
-  cfg.boardProfile = isST77916Unit ? 1 : ACTIVE_BOARD;
-  Serial.printf("[deck] board profile %u (%s)\r\n", (unsigned)cfg.boardProfile,
-                isST77916Unit ? "auto-detected ST77916 unit" : "ACTIVE_BOARD");
+  // A panel picked in the portal (Settings > Display type) wins over both the
+  // probe and ACTIVE_BOARD -- that is the only way to drive a board the probe
+  // cannot identify without reflashing. -1 keeps the automatic behaviour.
+  const char* boardSrc;
+  if (cfg.boardOverride >= 0 && cfg.boardOverride < N_BOARD_PROFILES) {
+    cfg.boardProfile = (uint8_t)cfg.boardOverride;  boardSrc = "portal override";
+  } else {
+    cfg.boardProfile = isST77916Unit ? 1 : ACTIVE_BOARD;
+    boardSrc = isST77916Unit ? "auto-detected ST77916 unit" : "ACTIVE_BOARD";
+  }
+  Serial.printf("[deck] board profile %u %s (%s)\r\n", (unsigned)cfg.boardProfile,
+                BOARD_PROFILES[cfg.boardProfile].name, boardSrc);
   canvas.begin(BOARD_PROFILES[cfg.boardProfile]);
   canvas.fillScreen(0x0000);
   canvas.textC(canvas.cx(), canvas.cy() - 8, "FLIGHT DECK", 0x07E0, 2);

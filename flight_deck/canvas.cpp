@@ -73,20 +73,32 @@ bool Canvas::begin(const BoardProfile& p) {
     fb = (uint16_t*) ps_malloc((size_t)w * h * 2);
     if (!fb) { buffered = false; }        // fall back to direct draw
   }
+  // Which panel path we take is worth logging: the i80 path can fail at
+  // runtime and silently fall through to Arduino_GFX's bit-banged parallel
+  // bus, whose ragged edges look like a corrupt or repeating image.
+  const bool wantI80 = (p.bus == BUS_PAR16 && p.driver == DRV_ST7796);
+  const bool i80ok   = wantI80 && hubI80Init(p);
   if (p.driver == DRV_ST77916) {
     panelInitNative();       // native QSPI bring-up (board_st77916.cpp)
     panel = nullptr;         // flush() pushes via panelPushNative()
+    Serial.printf("[canvas] path=native-ST77916 %dx%d rot%u\r\n", p.w, p.h, (unsigned)p.rot);
   }
-  else if (p.bus == BUS_PAR16 && p.driver == DRV_ST7796 && hubI80Init(p)) {
+  else if (i80ok) {
     hubI80 = true;           // hardware-timed i80 path (board_hub_i80.cpp)
     panel = nullptr;
+    Serial.printf("[canvas] path=native-i80 %dx%d rot%u buffered=%d\r\n",
+                  p.w, p.h, (unsigned)p.rot, (int)buffered);
   }
 #if USE_ARDUINO_GFX
   else {
+    if (wantI80)
+      Serial.println("[canvas] WARNING hubI80Init FAILED -> bit-banged PAR16 fallback");
     Arduino_GFX* g = makeGfx(p);
     // parallel panel: cap the bus clock at 8 MHz - conservative for dupont
     // wiring (raise toward 20000000 later if the picture is clean)
-    g->begin(p.bus == BUS_PAR16 ? 8000000 : GFX_NOT_DEFINED);
+    bool ok = g->begin(p.bus == BUS_PAR16 ? 8000000 : GFX_NOT_DEFINED);
+    Serial.printf("[canvas] path=Arduino_GFX begin=%s %dx%d rot%u buffered=%d\r\n",
+                  ok ? "OK" : "FAILED", p.w, p.h, (unsigned)p.rot, (int)buffered);
     g->fillScreen(C_BLACK);
     panel = g;
   }

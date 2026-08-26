@@ -56,16 +56,28 @@ static void xptInit() {
 }
 
 // one 8-bit command out, 12-bit result in (soft SPI, mode 0)
+// The XPT2046 is specified to about 2 MHz and its ADC needs acquisition time.
+// An unthrottled digitalWrite loop on a 240 MHz S3 clocks several MHz, which
+// reads back noise -- Z1 never crosses the threshold, so every press looks
+// like "no touch" and the panel appears dead. XPT_CLK_US throttles it to
+// roughly 250 kHz, still far faster than a finger.
+#ifndef XPT_CLK_US
+#define XPT_CLK_US 2
+#endif
 static uint16_t xptXfer(uint8_t cmd) {
   uint16_t v = 0;
   for (int i = 7; i >= 0; i--) {
     digitalWrite(XPT_DIN_PIN, (cmd >> i) & 1);
+    delayMicroseconds(XPT_CLK_US);
     digitalWrite(XPT_CLK_PIN, HIGH);
+    delayMicroseconds(XPT_CLK_US);
     digitalWrite(XPT_CLK_PIN, LOW);
   }
   for (int i = 15; i >= 0; i--) {          // busy + 12 data bits + pad
     digitalWrite(XPT_CLK_PIN, HIGH);
+    delayMicroseconds(XPT_CLK_US);
     digitalWrite(XPT_CLK_PIN, LOW);
+    delayMicroseconds(XPT_CLK_US);
     v = (v << 1) | (uint16_t)(digitalRead(XPT_DO_PIN) & 1);
   }
   return (v >> 4) & 0x0FFF;
@@ -88,6 +100,17 @@ bool xpt2046Point(int& x, int& y) {
   uint16_t ry = med3(xptXfer(0x91), xptXfer(0x91), xptXfer(0x91)); // Y, powered
   xptXfer(0x90);                                                 // power down
   digitalWrite(s_cs, HIGH);
+
+  // Bounded bring-up trace: the first few polls after boot are printed no
+  // matter what they contain. A dead or miswired XPT2046 reads a stuck 0 or
+  // 4095 on all three channels; a live one shows z1 near zero untouched and
+  // rx/ry wandering in the 200..3900 band under a finger.
+  static int s_trace = 12;
+  if (s_trace > 0) {
+    s_trace--;
+    Serial.printf("[touch] raw z1=%u x=%u y=%u (thr=%u)\r\n",
+                  z1, rx, ry, (unsigned)XPT_Z_THRESHOLD);
+  }
   if (z1 < XPT_Z_THRESHOLD) return false;                        // no press
 
   const BoardProfile& p = BOARD_PROFILES[cfg.boardProfile];
