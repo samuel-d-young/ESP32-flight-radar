@@ -1,0 +1,156 @@
+# flight_deck.yaml - Home Assistant control for the Flight Deck modules
+#
+# Drop in /config/packages/ and make sure configuration.yaml has:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# HOSTS: the modules advertise unique mDNS names derived from their MAC, so
+# these survive a DHCP change. If your HA install cannot resolve .local, swap
+# each host for the module's IP and give it a DHCP reservation.
+#   flightdeck-a33bac = 3.5in ST7796 hub
+#   flightdeck-a3de6c = 2.1in GC9B72 round
+#
+# The firmware has no authentication - it is a LAN-only portal.
+
+# ---------------------------------------------------------------- actions ---
+rest_command:
+  flight_deck_set_mode:
+    url: "http://{{ host }}/api/mode?id={{ mode }}"
+    method: get
+    timeout: 10
+
+  flight_deck_identify:
+    url: "http://{{ host }}/api/identify"
+    method: post
+    timeout: 10
+
+  flight_deck_reboot:
+    url: "http://{{ host }}/reboot"
+    method: get
+    timeout: 10
+
+  # generic settings poke, e.g. params: "light=1" or "board=0" or "source=3"
+  flight_deck_config:
+    url: "http://{{ host }}/api/config?{{ params }}"
+    method: post
+    timeout: 10
+
+# ------------------------------------------------------------------ state ---
+# One poll per module covers mode/role/ip; a second covers the panel + settings.
+rest:
+  - resource: "http://flightdeck-a33bac.local/api/status"
+    scan_interval: 30
+    sensor:
+      - name: "Flight Deck Hub mode"
+        unique_id: flight_deck_hub_mode
+        value_template: "{{ value_json.mode }}"
+        icon: mdi:radar
+      - name: "Flight Deck Hub role"
+        unique_id: flight_deck_hub_role
+        value_template: "{{ value_json.role }}"
+        icon: mdi:lan-connect
+      - name: "Flight Deck Hub IP"
+        unique_id: flight_deck_hub_ip
+        value_template: "{{ value_json.ip }}"
+        icon: mdi:ip-network
+
+  - resource: "http://flightdeck-a33bac.local/api/config"
+    scan_interval: 120
+    sensor:
+      - name: "Flight Deck Hub panel"
+        unique_id: flight_deck_hub_panel
+        value_template: "{{ value_json.boardName }}"
+        icon: mdi:monitor
+      - name: "Flight Deck Hub source"
+        unique_id: flight_deck_hub_source
+        value_template: >-
+          {{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'][value_json.source | int(0)] }}
+        icon: mdi:antenna
+
+  - resource: "http://flightdeck-a3de6c.local/api/status"
+    scan_interval: 30
+    sensor:
+      - name: "Flight Deck Round mode"
+        unique_id: flight_deck_round_mode
+        value_template: "{{ value_json.mode }}"
+        icon: mdi:radar
+      - name: "Flight Deck Round role"
+        unique_id: flight_deck_round_role
+        value_template: "{{ value_json.role }}"
+        icon: mdi:lan-connect
+      - name: "Flight Deck Round IP"
+        unique_id: flight_deck_round_ip
+        value_template: "{{ value_json.ip }}"
+        icon: mdi:ip-network
+
+  - resource: "http://flightdeck-a3de6c.local/api/config"
+    scan_interval: 120
+    sensor:
+      - name: "Flight Deck Round panel"
+        unique_id: flight_deck_round_panel
+        value_template: "{{ value_json.boardName }}"
+        icon: mdi:monitor
+
+# --------------------------------------------------------------- controls ---
+template:
+  - select:
+      - name: "Flight Deck Hub display"
+        unique_id: flight_deck_hub_display
+        icon: mdi:view-dashboard
+        state: "{{ states('sensor.flight_deck_hub_mode') }}"
+        options: >-
+          {{ ['radar','closest','weather','map3d','zulu','departures','status','quickset'] }}
+        select_option:
+          - action: rest_command.flight_deck_set_mode
+            data:
+              host: flightdeck-a33bac.local
+              mode: "{{ option }}"
+          - delay: { seconds: 2 }
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.flight_deck_hub_mode
+
+      - name: "Flight Deck Round display"
+        unique_id: flight_deck_round_display
+        icon: mdi:view-dashboard
+        state: "{{ states('sensor.flight_deck_round_mode') }}"
+        options: >-
+          {{ ['radar','closest','weather','map3d','zulu','departures','status','quickset'] }}
+        select_option:
+          - action: rest_command.flight_deck_set_mode
+            data:
+              host: flightdeck-a3de6c.local
+              mode: "{{ option }}"
+          - delay: { seconds: 2 }
+          - action: homeassistant.update_entity
+            target:
+              entity_id: sensor.flight_deck_round_mode
+
+  - button:
+      - name: "Flight Deck Hub identify"
+        unique_id: flight_deck_hub_identify
+        icon: mdi:flashlight
+        press:
+          - action: rest_command.flight_deck_identify
+            data: { host: flightdeck-a33bac.local }
+
+      - name: "Flight Deck Hub reboot"
+        unique_id: flight_deck_hub_reboot
+        icon: mdi:restart
+        press:
+          - action: rest_command.flight_deck_reboot
+            data: { host: flightdeck-a33bac.local }
+
+      - name: "Flight Deck Round identify"
+        unique_id: flight_deck_round_identify
+        icon: mdi:flashlight
+        press:
+          - action: rest_command.flight_deck_identify
+            data: { host: flightdeck-a3de6c.local }
+
+      - name: "Flight Deck Round reboot"
+        unique_id: flight_deck_round_reboot
+        icon: mdi:restart
+        press:
+          - action: rest_command.flight_deck_reboot
+            data: { host: flightdeck-a3de6c.local }
