@@ -1,18 +1,43 @@
-# flight_deck.yaml - Home Assistant control for the Flight Deck modules
+# flight_deck.yaml — Home Assistant package for the Flight Deck modules,
+# organised for Home Assistant Voice Preview Edition.
 #
-# Drop in /config/packages/ and make sure configuration.yaml has:
-#   homeassistant:
-#     packages: !include_dir_named packages
+# INSTALL
+#   1. Copy this file to /config/packages/flight_deck.yaml
+#   2. Copy custom_sentences/en/flight_deck.yaml to
+#      /config/custom_sentences/en/flight_deck.yaml
+#   3. configuration.yaml must contain:
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   4. Developer tools -> YAML -> Check configuration, then RESTART.
+#      (rest, rest_command, template, script and intent_script all need a
+#      restart, not a reload.)
+#   5. Follow the "Voice setup" section of README.md — YAML alone does not
+#      expose anything to Assist.
 #
-# HOSTS: the modules advertise unique mDNS names derived from their MAC, so
-# these survive a DHCP change. If your HA install cannot resolve .local, swap
-# each host for the module's IP and give it a DHCP reservation.
-#   flightdeck-a33bac = 3.5in ST7796 hub
-#   flightdeck-a3de6c = 2.1in GC9B72 round
+# HOSTS
+#   Modules advertise an mDNS name derived from their MAC, so these survive a
+#   DHCP change. If HA cannot resolve .local, replace each host with the IP and
+#   give it a DHCP reservation. Hosts appear in exactly three places per module:
+#   the two `rest:` resources, and the `hosts:` map in the scripts section.
+#     flightdeck-a33bac = 3.5in ST7796 parallel + touch   -> "Hub"
+#     flightdeck-a3de6c = 2.1in GC9B72 round              -> "Round"
 #
-# The firmware has no authentication - it is a LAN-only portal.
+# TWO TIERS OF ENTITY
+#   Assist matches spoken words against the names of *exposed* entities, so
+#   voice accuracy gets worse the more you expose. This package is deliberately
+#   split:
+#     TIER 1 (expose to Assist) — the six scripts, binary_sensor.flight_deck_*,
+#            button.flight_deck_*_identify
+#     TIER 2 (do NOT expose)    — every sensor / select / number below. They are
+#            for dashboards and automations; voice reaches the same settings
+#            through the tier 1 scripts, which have names a person would say.
+#   README.md has the exposure checklist.
+#
+# The firmware portal has no authentication — it is LAN-only by design. These
+# entities are exactly as exposed as the portal itself.
 
-# ---------------------------------------------------------------- actions ---
+# ============================================================== raw actions ==
+# Thin wrappers over the firmware's REST API. Nothing here is voice-facing.
 rest_command:
   flight_deck_set_mode:
     url: "http://{{ host }}/api/mode?id={{ mode }}"
@@ -24,121 +49,295 @@ rest_command:
     method: post
     timeout: 10
 
+  # /reboot is registered HTTP_POST only (portal.cpp) — a GET returns 405 and
+  # does nothing. This was wrong in the first version of this package.
   flight_deck_reboot:
     url: "http://{{ host }}/reboot"
-    method: get
+    method: post
     timeout: 10
 
-  # generic settings poke, e.g. params: "light=1" or "board=0" or "source=3"
+  # Partial settings poke. /api/config only touches the keys you send, so it is
+  # safe to call with one parameter: lat, lon, range, source, theme, light,
+  # role, name, board.
+  #   params: "range=120"  /  "theme=4"  /  "source=2"
+  # NEVER point this at /save — that handler rebuilds every checkbox from the
+  # posted form, so a partial POST there silently clears trails, map, touch,
+  # night dim and the rest.
   flight_deck_config:
     url: "http://{{ host }}/api/config?{{ params }}"
     method: post
     timeout: 10
 
-# ------------------------------------------------------------------ state ---
-# One poll per module covers mode/role/ip; a second covers the panel + settings.
+# ==================================================================== state ==
+# One sensor per endpoint per module, with the rest of the payload carried as
+# attributes. Two entities per module instead of eight keeps the entity list
+# short enough to read — and short lists are what make voice reliable.
 rest:
+  # ----------------------------------------------------------------- Hub -----
   - resource: "http://flightdeck-a33bac.local/api/status"
     scan_interval: 30
     sensor:
-      - name: "Flight Deck Hub mode"
-        unique_id: flight_deck_hub_mode
-        value_template: "{{ value_json.mode }}"
+      - name: "Flight Deck Hub view"
+        unique_id: flight_deck_hub_view
         icon: mdi:radar
-      - name: "Flight Deck Hub role"
-        unique_id: flight_deck_hub_role
-        value_template: "{{ value_json.role }}"
-        icon: mdi:lan-connect
-      - name: "Flight Deck Hub IP"
-        unique_id: flight_deck_hub_ip
-        value_template: "{{ value_json.ip }}"
-        icon: mdi:ip-network
+        value_template: >-
+          {% set m = {'radar':'Flight radar','closest':'Flight detail',
+                      'weather':'Weather radar','map3d':'3D map',
+                      'zulu':'Zulu clock','departures':'Departures',
+                      'status':'System status','quickset':'Quick settings'} %}
+          {{ m.get(value_json.mode, value_json.mode) }}
+        json_attributes:
+          - name
+          - mode
+          - role
+          - shape
+          - ip
 
   - resource: "http://flightdeck-a33bac.local/api/config"
     scan_interval: 120
     sensor:
-      - name: "Flight Deck Hub panel"
-        unique_id: flight_deck_hub_panel
+      - name: "Flight Deck Hub settings"
+        unique_id: flight_deck_hub_settings
+        icon: mdi:tune
         value_template: "{{ value_json.boardName }}"
-        icon: mdi:monitor
-      - name: "Flight Deck Hub source"
-        unique_id: flight_deck_hub_source
-        value_template: >-
-          {{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'][value_json.source | int(0)] }}
-        icon: mdi:antenna
+        json_attributes:
+          - name
+          - lat
+          - lon
+          - range
+          - source
+          - theme
+          - fetchSec
+          - role
+          - isHub
+          - light
+          - board
+          - boardProfile
+          - boardName
 
+  # --------------------------------------------------------------- Round -----
   - resource: "http://flightdeck-a3de6c.local/api/status"
     scan_interval: 30
     sensor:
-      - name: "Flight Deck Round mode"
-        unique_id: flight_deck_round_mode
-        value_template: "{{ value_json.mode }}"
+      - name: "Flight Deck Round view"
+        unique_id: flight_deck_round_view
         icon: mdi:radar
-      - name: "Flight Deck Round role"
-        unique_id: flight_deck_round_role
-        value_template: "{{ value_json.role }}"
-        icon: mdi:lan-connect
-      - name: "Flight Deck Round IP"
-        unique_id: flight_deck_round_ip
-        value_template: "{{ value_json.ip }}"
-        icon: mdi:ip-network
+        value_template: >-
+          {% set m = {'radar':'Flight radar','closest':'Flight detail',
+                      'weather':'Weather radar','map3d':'3D map',
+                      'zulu':'Zulu clock','departures':'Departures',
+                      'status':'System status','quickset':'Quick settings'} %}
+          {{ m.get(value_json.mode, value_json.mode) }}
+        json_attributes:
+          - name
+          - mode
+          - role
+          - shape
+          - ip
 
   - resource: "http://flightdeck-a3de6c.local/api/config"
     scan_interval: 120
     sensor:
-      - name: "Flight Deck Round panel"
-        unique_id: flight_deck_round_panel
+      - name: "Flight Deck Round settings"
+        unique_id: flight_deck_round_settings
+        icon: mdi:tune
         value_template: "{{ value_json.boardName }}"
-        icon: mdi:monitor
+        json_attributes:
+          - name
+          - lat
+          - lon
+          - range
+          - source
+          - theme
+          - fetchSec
+          - role
+          - isHub
+          - light
+          - board
+          - boardProfile
+          - boardName
 
-# --------------------------------------------------------------- controls ---
+# ================================================================= entities ==
 template:
+  # --- reachability ----------------------------------------------------------
+  # Named as the module itself, so "is the Flight Deck Hub on?" answers
+  # correctly through the built-in HassGetState intent. These two are worth
+  # exposing to Assist.
+  - binary_sensor:
+      - name: "Flight Deck Hub"
+        unique_id: flight_deck_hub_online
+        device_class: connectivity
+        icon: mdi:television-classic
+        state: "{{ has_value('sensor.flight_deck_hub_view') }}"
+        attributes:
+          ip: "{{ state_attr('sensor.flight_deck_hub_view','ip') or 'unknown' }}"
+          module_name: "{{ state_attr('sensor.flight_deck_hub_view','name') or 'unknown' }}"
+          role: "{{ state_attr('sensor.flight_deck_hub_view','role') or 'unknown' }}"
+          panel: "{{ states('sensor.flight_deck_hub_settings') }}"
+
+      - name: "Flight Deck Round"
+        unique_id: flight_deck_round_online
+        device_class: connectivity
+        icon: mdi:circle-outline
+        state: "{{ has_value('sensor.flight_deck_round_view') }}"
+        attributes:
+          ip: "{{ state_attr('sensor.flight_deck_round_view','ip') or 'unknown' }}"
+          module_name: "{{ state_attr('sensor.flight_deck_round_view','name') or 'unknown' }}"
+          role: "{{ state_attr('sensor.flight_deck_round_view','role') or 'unknown' }}"
+          panel: "{{ states('sensor.flight_deck_round_settings') }}"
+
+  # --- pickers ---------------------------------------------------------------
+  # Dashboard controls. The built-in Assist agent has no intent for `select` or
+  # `number`, so voice goes via the scripts instead — do not expose these.
   - select:
-      - name: "Flight Deck Hub display"
-        unique_id: flight_deck_hub_display
+      - name: "Flight Deck Hub view select"
+        unique_id: flight_deck_hub_view_select
         icon: mdi:view-dashboard
-        state: "{{ states('sensor.flight_deck_hub_mode') }}"
-        options: >-
-          {{ ['radar','closest','weather','map3d','zulu','departures','status','quickset'] }}
+        availability: "{{ has_value('sensor.flight_deck_hub_view') }}"
+        state: "{{ states('sensor.flight_deck_hub_view') }}"
+        # anchored so the Round picker below cannot drift out of sync
+        options: &fd_views >-
+          {{ ['Flight radar','Flight detail','Weather radar','3D map',
+              'Zulu clock','Departures','System status','Quick settings'] }}
         select_option:
-          - action: rest_command.flight_deck_set_mode
+          - action: script.turn_on
+            target: { entity_id: script.flight_deck_show }
+            data:
+              variables:
+                view: "{{ option }}"
+                module: Hub
+
+      - name: "Flight Deck Round view select"
+        unique_id: flight_deck_round_view_select
+        icon: mdi:view-dashboard
+        availability: "{{ has_value('sensor.flight_deck_round_view') }}"
+        state: "{{ states('sensor.flight_deck_round_view') }}"
+        options: *fd_views
+        select_option:
+          - action: script.turn_on
+            target: { entity_id: script.flight_deck_show }
+            data:
+              variables:
+                view: "{{ option }}"
+                module: Round
+
+      - name: "Flight Deck Hub theme"
+        unique_id: flight_deck_hub_theme
+        icon: mdi:palette
+        availability: "{{ has_value('sensor.flight_deck_hub_settings') }}"
+        state: >-
+          {{ ['Classic green','Amber','Ice blue','Mono','Night red'][
+               state_attr('sensor.flight_deck_hub_settings','theme') | int(0) ] }}
+        options: &fd_themes >-
+          {{ ['Classic green','Amber','Ice blue','Mono','Night red'] }}
+        select_option:
+          - action: script.turn_on
+            target: { entity_id: script.flight_deck_set_theme }
+            data:
+              variables:
+                theme: "{{ option }}"
+                module: Hub
+
+      - name: "Flight Deck Round theme"
+        unique_id: flight_deck_round_theme
+        icon: mdi:palette
+        availability: "{{ has_value('sensor.flight_deck_round_settings') }}"
+        state: >-
+          {{ ['Classic green','Amber','Ice blue','Mono','Night red'][
+               state_attr('sensor.flight_deck_round_settings','theme') | int(0) ] }}
+        options: *fd_themes
+        select_option:
+          - action: script.turn_on
+            target: { entity_id: script.flight_deck_set_theme }
+            data:
+              variables:
+                theme: "{{ option }}"
+                module: Round
+
+      - name: "Flight Deck Hub source"
+        unique_id: flight_deck_hub_source
+        icon: mdi:antenna
+        availability: "{{ has_value('sensor.flight_deck_hub_settings') }}"
+        state: >-
+          {{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'][
+               state_attr('sensor.flight_deck_hub_settings','source') | int(0) ] }}
+        options: &fd_sources >-
+          {{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'] }}
+        select_option:
+          - action: rest_command.flight_deck_config
             data:
               host: flightdeck-a33bac.local
-              mode: "{{ option }}"
+              params: >-
+                source={{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'].index(option) }}
           - delay: { seconds: 2 }
           - action: homeassistant.update_entity
-            target:
-              entity_id: sensor.flight_deck_hub_mode
+            target: { entity_id: sensor.flight_deck_hub_settings }
 
-      - name: "Flight Deck Round display"
-        unique_id: flight_deck_round_display
-        icon: mdi:view-dashboard
-        state: "{{ states('sensor.flight_deck_round_mode') }}"
-        options: >-
-          {{ ['radar','closest','weather','map3d','zulu','departures','status','quickset'] }}
+      - name: "Flight Deck Round source"
+        unique_id: flight_deck_round_source
+        icon: mdi:antenna
+        availability: "{{ has_value('sensor.flight_deck_round_settings') }}"
+        state: >-
+          {{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'][
+               state_attr('sensor.flight_deck_round_settings','source') | int(0) ] }}
+        options: *fd_sources
         select_option:
-          - action: rest_command.flight_deck_set_mode
+          - action: rest_command.flight_deck_config
             data:
               host: flightdeck-a3de6c.local
-              mode: "{{ option }}"
+              params: >-
+                source={{ ['adsb.lol','adsb.fi','airplanes.live','OpenSky'].index(option) }}
           - delay: { seconds: 2 }
           - action: homeassistant.update_entity
-            target:
-              entity_id: sensor.flight_deck_round_mode
+            target: { entity_id: sensor.flight_deck_round_settings }
 
+  # --- radar range -----------------------------------------------------------
+  # Firmware clamps to 5..500 nm in sanitizeConfig(); mirrored here so the
+  # slider cannot ask for a value that will silently snap back.
+  - number:
+      - name: "Flight Deck Hub range"
+        unique_id: flight_deck_hub_range
+        icon: mdi:map-marker-radius
+        unit_of_measurement: nmi
+        min: 5
+        max: 500
+        step: 5
+        availability: "{{ has_value('sensor.flight_deck_hub_settings') }}"
+        state: "{{ state_attr('sensor.flight_deck_hub_settings','range') | float(100) }}"
+        set_value:
+          - action: script.turn_on
+            target: { entity_id: script.flight_deck_set_range }
+            data:
+              variables:
+                range: "{{ value | int }}"
+                module: Hub
+
+      - name: "Flight Deck Round range"
+        unique_id: flight_deck_round_range
+        icon: mdi:map-marker-radius
+        unit_of_measurement: nmi
+        min: 5
+        max: 500
+        step: 5
+        availability: "{{ has_value('sensor.flight_deck_round_settings') }}"
+        state: "{{ state_attr('sensor.flight_deck_round_settings','range') | float(100) }}"
+        set_value:
+          - action: script.turn_on
+            target: { entity_id: script.flight_deck_set_range }
+            data:
+              variables:
+                range: "{{ value | int }}"
+                module: Round
+
+  # --- buttons ---------------------------------------------------------------
+  # identify is worth exposing to Assist — "find the round flight deck" is the
+  # quickest way to tell the modules apart. restart is not.
   - button:
       - name: "Flight Deck Hub identify"
         unique_id: flight_deck_hub_identify
         icon: mdi:flashlight
         press:
           - action: rest_command.flight_deck_identify
-            data: { host: flightdeck-a33bac.local }
-
-      - name: "Flight Deck Hub reboot"
-        unique_id: flight_deck_hub_reboot
-        icon: mdi:restart
-        press:
-          - action: rest_command.flight_deck_reboot
             data: { host: flightdeck-a33bac.local }
 
       - name: "Flight Deck Round identify"
@@ -148,9 +347,415 @@ template:
           - action: rest_command.flight_deck_identify
             data: { host: flightdeck-a3de6c.local }
 
-      - name: "Flight Deck Round reboot"
-        unique_id: flight_deck_round_reboot
+      - name: "Flight Deck Hub restart"
+        unique_id: flight_deck_hub_restart
+        icon: mdi:restart
+        press:
+          - action: rest_command.flight_deck_reboot
+            data: { host: flightdeck-a33bac.local }
+
+      - name: "Flight Deck Round restart"
+        unique_id: flight_deck_round_restart
         icon: mdi:restart
         press:
           - action: rest_command.flight_deck_reboot
             data: { host: flightdeck-a3de6c.local }
+
+# ================================================================== scripts ==
+# These six are the voice front door, and the only things a person should have
+# to name out loud. Each one:
+#   * is named the way someone would ask for it,
+#   * has a `description` written for an LLM conversation agent to read,
+#   * accepts loose spoken synonyms ("radar", "flights", "traffic" all mean the
+#     radar view) so the wording does not have to be exact,
+#   * defaults to every module, because "put the weather on the flight deck"
+#     usually means all of them.
+#
+# ADDING A MODULE: add it to the `hosts:` map in each script below, to the
+# `module` selector options, to the `rest:` section above, and to the fd_module
+# list in custom_sentences/en/flight_deck.yaml.
+script:
+  flight_deck_show:
+    alias: Flight Deck show view
+    icon: mdi:radar
+    mode: queued
+    max: 10
+    description: >-
+      Change what a Flight Deck aviation display is showing. Use for any request
+      to put a screen, view or mode on a Flight Deck module — flight radar, the
+      closest-aircraft detail page, weather radar, the 3D map, the Zulu/UTC
+      clock, an airport departure board, the system status page, or the quick
+      settings page.
+    fields:
+      view:
+        name: View
+        description: Which screen to show.
+        required: true
+        example: weather radar
+        selector:
+          select:
+            custom_value: true
+            options:
+              - Flight radar
+              - Flight detail
+              - Weather radar
+              - 3D map
+              - Zulu clock
+              - Departures
+              - System status
+              - Quick settings
+      module:
+        name: Module
+        description: Which module to change. Omit to change every module.
+        required: false
+        default: All
+        example: Round
+        selector:
+          select:
+            options: [All, Hub, Round]
+    variables:
+      hosts:
+        hub: flightdeck-a33bac.local
+        round: flightdeck-a3de6c.local
+      wanted: "{{ (module | default('All', true)) | string | lower | trim }}"
+      view_id: >-
+        {% set v = {
+          'flight radar':'radar','radar':'radar','flights':'radar','traffic':'radar',
+          'flight detail':'closest','closest':'closest','closest flight':'closest',
+          'detail':'closest','nearest':'closest',
+          'weather radar':'weather','weather':'weather','rain':'weather',
+          '3d map':'map3d','3d':'map3d','map':'map3d','map3d':'map3d',
+          'zulu clock':'zulu','zulu':'zulu','clock':'zulu','utc':'zulu','metar':'zulu',
+          'departures':'departures','departure board':'departures','board':'departures',
+          'system status':'status','status':'status','diagnostics':'status',
+          'quick settings':'quickset','quickset':'quickset','settings':'quickset',
+          'options':'quickset'} %}
+        {% set k = view | string | lower | trim %}
+        {{ v.get(k, k) }}
+      targets: >-
+        {% if wanted in ['all','both','every','everywhere','flight deck','flight decks'] %}
+          {{ hosts.values() | list }}
+        {% else %}
+          {{ [hosts.get(wanted)] | reject('none') | list }}
+        {% endif %}
+    sequence:
+      - condition: template
+        value_template: "{{ targets | count > 0 }}"
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: rest_command.flight_deck_set_mode
+              data:
+                host: "{{ repeat.item }}"
+                mode: "{{ view_id }}"
+      # the module writes cfg.modeId synchronously, but give the HTTP round trip
+      # room before we re-poll, or the sensor reports the previous view
+      - delay: { seconds: 2 }
+      - action: homeassistant.update_entity
+        target:
+          entity_id:
+            - sensor.flight_deck_hub_view
+            - sensor.flight_deck_round_view
+
+  flight_deck_identify:
+    alias: Flight Deck identify module
+    icon: mdi:flashlight
+    mode: queued
+    max: 10
+    description: >-
+      Flash a Flight Deck module's screen so you can tell which physical display
+      is which. Use when asked to find, locate, identify or point out a module.
+    fields:
+      module:
+        name: Module
+        description: Which module to flash. Omit to flash every module.
+        required: false
+        default: All
+        selector:
+          select:
+            options: [All, Hub, Round]
+    variables:
+      hosts:
+        hub: flightdeck-a33bac.local
+        round: flightdeck-a3de6c.local
+      wanted: "{{ (module | default('All', true)) | string | lower | trim }}"
+      targets: >-
+        {% if wanted in ['all','both','every','everywhere'] %}
+          {{ hosts.values() | list }}
+        {% else %}
+          {{ [hosts.get(wanted)] | reject('none') | list }}
+        {% endif %}
+    sequence:
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: rest_command.flight_deck_identify
+              data: { host: "{{ repeat.item }}" }
+
+  flight_deck_set_range:
+    alias: Flight Deck set radar range
+    icon: mdi:map-marker-radius
+    mode: queued
+    max: 10
+    description: >-
+      Set how far out a Flight Deck module looks for aircraft, in nautical
+      miles. Accepts 5 to 500; values outside that are clamped by the firmware.
+    fields:
+      range_nm:
+        name: Range
+        description: Radar range in nautical miles.
+        required: true
+        example: 120
+        selector:
+          number:
+            min: 5
+            max: 500
+            step: 5
+            unit_of_measurement: nmi
+      module:
+        name: Module
+        description: Which module to change. Omit to change every module.
+        required: false
+        default: All
+        selector:
+          select:
+            options: [All, Hub, Round]
+    variables:
+      hosts:
+        hub: flightdeck-a33bac.local
+        round: flightdeck-a3de6c.local
+      wanted: "{{ (module | default('All', true)) | string | lower | trim }}"
+      nm: "{{ [[range_nm | int(100), 5] | max, 500] | min }}"
+      targets: >-
+        {% if wanted in ['all','both','every','everywhere'] %}
+          {{ hosts.values() | list }}
+        {% else %}
+          {{ [hosts.get(wanted)] | reject('none') | list }}
+        {% endif %}
+    sequence:
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: rest_command.flight_deck_config
+              data:
+                host: "{{ repeat.item }}"
+                params: "range={{ nm }}"
+      - delay: { seconds: 2 }
+      - action: homeassistant.update_entity
+        target:
+          entity_id:
+            - sensor.flight_deck_hub_settings
+            - sensor.flight_deck_round_settings
+
+  flight_deck_set_theme:
+    alias: Flight Deck set colour theme
+    icon: mdi:palette
+    mode: queued
+    max: 10
+    description: >-
+      Set the colour scheme a Flight Deck module draws with. Choices are classic
+      green, amber, ice blue, mono and night red. Night red is the dim,
+      red-on-black scheme for use after dark.
+    fields:
+      theme:
+        name: Theme
+        description: Colour theme name.
+        required: true
+        example: Night red
+        selector:
+          select:
+            custom_value: true
+            options: [Classic green, Amber, Ice blue, Mono, Night red]
+      module:
+        name: Module
+        description: Which module to change. Omit to change every module.
+        required: false
+        default: All
+        selector:
+          select:
+            options: [All, Hub, Round]
+    variables:
+      hosts:
+        hub: flightdeck-a33bac.local
+        round: flightdeck-a3de6c.local
+      wanted: "{{ (module | default('All', true)) | string | lower | trim }}"
+      theme_id: >-
+        {% set t = {
+          'classic green':0,'classic':0,'green':0,'default':0,
+          'amber':1,'orange':1,'yellow':1,
+          'ice blue':2,'ice':2,'blue':2,'cyan':2,
+          'mono':3,'monochrome':3,'white':3,'grey':3,'gray':3,
+          'night red':4,'night':4,'red':4,'night mode':4} %}
+        {{ t.get(theme | string | lower | trim, 0) }}
+      targets: >-
+        {% if wanted in ['all','both','every','everywhere'] %}
+          {{ hosts.values() | list }}
+        {% else %}
+          {{ [hosts.get(wanted)] | reject('none') | list }}
+        {% endif %}
+    sequence:
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: rest_command.flight_deck_config
+              data:
+                host: "{{ repeat.item }}"
+                params: "theme={{ theme_id }}"
+      - delay: { seconds: 2 }
+      - action: homeassistant.update_entity
+        target:
+          entity_id:
+            - sensor.flight_deck_hub_settings
+            - sensor.flight_deck_round_settings
+
+  flight_deck_restart:
+    alias: Flight Deck restart module
+    icon: mdi:restart
+    mode: queued
+    max: 5
+    description: >-
+      Reboot a Flight Deck module. It takes roughly 20 seconds to come back and
+      spends the first 10 showing its IP address.
+    fields:
+      module:
+        name: Module
+        description: Which module to reboot. Omit to reboot every module.
+        required: false
+        default: All
+        selector:
+          select:
+            options: [All, Hub, Round]
+    variables:
+      hosts:
+        hub: flightdeck-a33bac.local
+        round: flightdeck-a3de6c.local
+      wanted: "{{ (module | default('All', true)) | string | lower | trim }}"
+      targets: >-
+        {% if wanted in ['all','both','every','everywhere'] %}
+          {{ hosts.values() | list }}
+        {% else %}
+          {{ [hosts.get(wanted)] | reject('none') | list }}
+        {% endif %}
+    sequence:
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: rest_command.flight_deck_reboot
+              data: { host: "{{ repeat.item }}" }
+
+  flight_deck_refresh:
+    alias: Flight Deck refresh state
+    icon: mdi:refresh
+    mode: single
+    description: >-
+      Re-poll every Flight Deck module immediately instead of waiting for the
+      next scheduled update. Use when the reported view or settings look stale.
+    sequence:
+      - action: homeassistant.update_entity
+        target:
+          entity_id:
+            - sensor.flight_deck_hub_view
+            - sensor.flight_deck_hub_settings
+            - sensor.flight_deck_round_view
+            - sensor.flight_deck_round_settings
+
+# ================================================================== intents ==
+# What the *built-in* Assist agent runs. The sentences that reach these live in
+# custom_sentences/en/flight_deck.yaml — both files are needed, and both are
+# ignored if you point the pipeline at an LLM conversation agent instead (that
+# path uses the script descriptions above).
+#
+# Every action fires the script with script.turn_on rather than calling it
+# directly, so the spoken reply comes back immediately instead of waiting out
+# the script's 2-second settle delay.
+intent_script:
+  FlightDeckShow:
+    action:
+      - action: script.turn_on
+        target: { entity_id: script.flight_deck_show }
+        data:
+          variables:
+            view: "{{ view }}"
+            module: "{{ module }}"
+    speech:
+      text: >-
+        {%- set label = {'hub':'hub','round':'round display'}.get(module | lower, module | lower) -%}
+        {%- if module | lower == 'all' -%}
+          Both flight decks now showing {{ view | lower }}.
+        {%- else -%}
+          The {{ label }} is now showing {{ view | lower }}.
+        {%- endif -%}
+
+  FlightDeckIdentify:
+    action:
+      - action: script.turn_on
+        target: { entity_id: script.flight_deck_identify }
+        data:
+          variables:
+            module: "{{ module }}"
+    speech:
+      text: >-
+        {%- set label = {'hub':'hub','round':'round display'}.get(module | lower, module | lower) -%}
+        {%- if module | lower == 'all' -%}
+          Flashing both flight decks.
+        {%- else -%}
+          Flashing the {{ label }}.
+        {%- endif -%}
+
+  FlightDeckSetRange:
+    action:
+      - action: script.turn_on
+        target: { entity_id: script.flight_deck_set_range }
+        data:
+          variables:
+            range_nm: "{{ range_nm }}"
+            module: "{{ module }}"
+    speech:
+      text: "Range set to {{ range_nm }} nautical miles."
+
+  FlightDeckSetTheme:
+    action:
+      - action: script.turn_on
+        target: { entity_id: script.flight_deck_set_theme }
+        data:
+          variables:
+            theme: "{{ theme }}"
+            module: "{{ module }}"
+    speech:
+      text: "Theme set to {{ theme | lower }}."
+
+  FlightDeckRestart:
+    action:
+      - action: script.turn_on
+        target: { entity_id: script.flight_deck_restart }
+        data:
+          variables:
+            module: "{{ module }}"
+    speech:
+      text: >-
+        {%- set label = {'hub':'hub','round':'round display'}.get(module | lower, module | lower) -%}
+        {%- if module | lower == 'all' -%}
+          Rebooting both flight decks. Back in about twenty seconds.
+        {%- else -%}
+          Rebooting the {{ label }}. Back in about twenty seconds.
+        {%- endif -%}
+
+  # Read-only. Answers "what's on the flight deck?" without touching anything.
+  FlightDeckQuery:
+    speech:
+      text: >-
+        {%- macro report(label, sensor) -%}
+          {%- if not has_value(sensor) -%}
+            the {{ label }} is offline
+          {%- else -%}
+            the {{ label }} is showing {{ states(sensor) | lower }}
+          {%- endif -%}
+        {%- endmacro -%}
+        {%- if module | lower == 'hub' -%}
+          {{ report('hub', 'sensor.flight_deck_hub_view') | capitalize }}.
+        {%- elif module | lower == 'round' -%}
+          {{ report('round display', 'sensor.flight_deck_round_view') | capitalize }}.
+        {%- else -%}
+          {{ report('hub', 'sensor.flight_deck_hub_view') | capitalize }},
+          and {{ report('round display', 'sensor.flight_deck_round_view') }}.
+        {%- endif -%}

@@ -1,0 +1,154 @@
+# custom_sentences/en/flight_deck.yaml
+#
+# Sentences the built-in Assist agent matches for the Flight Deck modules.
+# Copy to /config/custom_sentences/en/flight_deck.yaml — the path matters, this
+# is NOT a package and must not go in /config/packages/.
+#
+# Reload with Developer tools -> Actions -> "conversation.reload", or restart.
+#
+# Every intent named here is implemented by intent_script: in flight_deck.yaml.
+# The two files must stay in step: renaming an intent in one breaks the other.
+#
+# WHY THIS FILE EXISTS
+#   The built-in agent has intents for lights, switches and covers, but none for
+#   `select` or `number`. Without these sentences, "put the weather radar on the
+#   flight deck" has nothing to match and Assist answers "Sorry, I don't
+#   understand". Custom sentences are also faster and free compared with routing
+#   the same request through an LLM conversation agent.
+#
+# If you point your Voice PE pipeline at an LLM agent instead, this file is
+# skipped — that path reads the `description` on each script in flight_deck.yaml
+# and works without any sentence definitions.
+
+language: "en"
+
+intents:
+  # ---------------------------------------------------------------- show -----
+  FlightDeckShow:
+    data:
+      # a specific module
+      - sentences:
+          - "(show|put|display|bring up) [the] {fd_view:view} on [the] {fd_module:module} [flight deck]"
+          - "(set|switch|change|flip|turn) [the] {fd_module:module} [flight deck] to [the] {fd_view:view}"
+          - "{fd_module:module} [flight deck] {fd_view:view}"
+
+      # no module named — every module
+      - sentences:
+          - "(show|put|display|bring up) [the] {fd_view:view} on [the] flight deck[s]"
+          - "(set|switch|change|flip|turn) [the] flight deck[s] to [the] {fd_view:view}"
+          - "flight deck[s] {fd_view:view}"
+          - "(show|put|display|bring up) [the] {fd_view:view} everywhere"
+        slots:
+          module: "All"
+
+  # ------------------------------------------------------------ identify -----
+  FlightDeckIdentify:
+    data:
+      - sentences:
+          - "(identify|find|locate|flash|point out) [the] {fd_module:module} [flight deck]"
+          - "which [one] is [the] {fd_module:module} [flight deck]"
+          - "where is [the] {fd_module:module} [flight deck]"
+
+      - sentences:
+          - "(identify|find|locate|flash) [the] flight deck[s]"
+          - "which [one] is which"
+        slots:
+          module: "All"
+
+  # --------------------------------------------------------------- range -----
+  FlightDeckSetRange:
+    data:
+      - sentences:
+          - "(set|change) [the] {fd_module:module} [flight deck] range to {fd_range:range_nm} [(nautical miles|nautical mile|miles|mile|nm)]"
+
+      - sentences:
+          - "(set|change) [the] [flight deck] (range|radar range) to {fd_range:range_nm} [(nautical miles|nautical mile|miles|mile|nm)]"
+          - "(show|look) [me] (flights|aircraft|planes) within {fd_range:range_nm} [(nautical miles|nautical mile|miles|mile|nm)]"
+        slots:
+          module: "All"
+
+  # --------------------------------------------------------------- theme -----
+  FlightDeckSetTheme:
+    data:
+      - sentences:
+          - "(set|change|switch) [the] {fd_module:module} [flight deck] (theme|colour|color|colours|colors) to {fd_theme:theme}"
+
+      - sentences:
+          - "(set|change|switch) [the] flight deck[s] (theme|colour|color|colours|colors) to {fd_theme:theme}"
+          - "(set|put) [the] flight deck[s] (in|into|to) {fd_theme:theme}"
+        slots:
+          module: "All"
+
+  # ------------------------------------------------------------- restart -----
+  FlightDeckRestart:
+    data:
+      - sentences:
+          - "(restart|reboot|reset|power cycle) [the] {fd_module:module} [flight deck]"
+
+      - sentences:
+          - "(restart|reboot|reset|power cycle) [the] flight deck[s]"
+        slots:
+          module: "All"
+
+  # --------------------------------------------------------------- query -----
+  FlightDeckQuery:
+    data:
+      - sentences:
+          - "what (is|are) [the] {fd_module:module} [flight deck] showing"
+          - "what('s| is) on [the] {fd_module:module} [flight deck]"
+
+      - sentences:
+          - "what (is|are) [the] flight deck[s] showing"
+          - "what('s| is) on [the] flight deck[s]"
+          - "flight deck status"
+        slots:
+          module: "All"
+
+lists:
+  # Spoken forms on the left, the value the intent receives on the right. Add
+  # synonyms freely — extra `in:` forms cost nothing and are the cheapest way to
+  # stop Assist saying "Sorry, I don't understand".
+  fd_view:
+    values:
+      - in: "(flight radar|radar|flights|aircraft|planes|traffic)"
+        out: "Flight radar"
+      - in: "(flight detail|closest [flight|aircraft|plane]|nearest [flight|aircraft|plane]|detail[s])"
+        out: "Flight detail"
+      - in: "(weather radar|weather|rain|rain radar)"
+        out: "Weather radar"
+      - in: "(three d map|3d map|three d|3d|map)"
+        out: "3D map"
+      - in: "(zulu clock|zulu|zulu time|utc [clock|time]|metar)"
+        out: "Zulu clock"
+      - in: "(departures|departure board|flight board|departures board)"
+        out: "Departures"
+      - in: "(system status|status [page|screen]|diagnostics)"
+        out: "System status"
+      - in: "(quick settings|quickset|settings [page|screen]|options)"
+        out: "Quick settings"
+
+  fd_module:
+    values:
+      - in: "(hub|hub display|hub screen|big [one|screen|display]|main [one|screen|display]|rectangular [one|screen|display]|square [one|screen|display])"
+        out: "Hub"
+      - in: "(round|round display|round screen|round one|circular [one|screen|display]|circle|small [one|screen|display])"
+        out: "Round"
+
+  fd_theme:
+    values:
+      - in: "(classic green|classic|green)"
+        out: "Classic green"
+      - in: "(amber|orange|yellow)"
+        out: "Amber"
+      - in: "(ice blue|ice|blue|cyan)"
+        out: "Ice blue"
+      - in: "(mono|monochrome|white|grey|gray|black and white)"
+        out: "Mono"
+      - in: "(night red|night [mode]|red|dark red)"
+        out: "Night red"
+
+  # Firmware clamps to 5..500 nm in sanitizeConfig(); no point offering more.
+  fd_range:
+    range:
+      from: 5
+      to: 500
