@@ -175,7 +175,7 @@ void setup() {
   setActiveMode(cfg.modeId, canvas);
   meshBegin();
   portalBegin();
-  mapBegin();            // start the map-tile fetch task (no-op without PNGdec)
+  mapBegin(canvas.w, canvas.h);   // buffers sized to THIS panel (no-op without PNGdec)
   routeBegin();          // flight enrichment lookups (airline/route/logo)
   wxDataBegin();         // Open-Meteo conditions + forecast (weather page)
   applyBrightness();

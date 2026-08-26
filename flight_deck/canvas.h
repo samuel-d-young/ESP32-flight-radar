@@ -27,8 +27,15 @@ public:
 
   // primitives
   void fillScreen(uint16_t c);
-  void blit(const uint16_t* src);   // copy a full w*h RGB565 image (e.g. a map bg) into the frame
-  void blitOver(const uint16_t* src, uint8_t alpha = 255); // black (0) = transparent;
+  // Copy an RGB565 image into the frame. sw/sh are the SOURCE dimensions and
+  // are mandatory: these used to assume the source was exactly w*h, so a map
+  // baked for one panel was memcpy'd into another panel's framebuffer at the
+  // wrong stride -- and read past the end of the allocation when the canvas
+  // was larger. Anything smaller than the canvas is clipped and centred-left;
+  // anything larger is cropped.
+  void blit(const uint16_t* src, int sw, int sh);
+  void blitOver(const uint16_t* src, int sw, int sh, uint8_t alpha = 255);
+                                      // black (0) = transparent;
                                       // alpha < 255 blends the overlay with what's under it
   void pixel(int x, int y, uint16_t c);
   void hline(int x0, int x1, int y, uint16_t c);

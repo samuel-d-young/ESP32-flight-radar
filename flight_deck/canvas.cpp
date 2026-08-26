@@ -135,11 +135,18 @@ void Canvas::fillScreen(uint16_t c) {
 #endif
 }
 // copy a full-screen RGB565 image (map background from flash) into the frame
-void Canvas::blit(const uint16_t* src) {
-  if (!src) return;
-  if (buffered && fb) { memcpy(fb, src, (size_t)w * h * 2); return; }
+void Canvas::blit(const uint16_t* src, int sw, int sh) {
+  if (!src || sw <= 0 || sh <= 0) return;
+  const int ncol = (sw < w ? sw : w), nrow = (sh < h ? sh : h);
+  if (buffered && fb) {
+    if (sw == w && sh == h) { memcpy(fb, src, (size_t)w * h * 2); return; }  // exact fit
+    if (ncol < w || nrow < h) fillScreen(C_BLACK);   // clear what the source cannot cover
+    for (int y = 0; y < nrow; y++)
+      memcpy(fb + (size_t)y * w, src + (size_t)y * sw, (size_t)ncol * 2);
+    return;
+  }
 #if USE_ARDUINO_GFX
-  ((Arduino_GFX*)panel)->draw16bitRGBBitmap(0, 0, (uint16_t*)src, w, h);
+  ((Arduino_GFX*)panel)->draw16bitRGBBitmap(0, 0, (uint16_t*)src, ncol, nrow);
 #endif
 }
 // blend two RGB565 pixels: fg over bg with alpha (0..255)
@@ -154,17 +161,21 @@ static inline uint16_t blend565(uint16_t fg, uint16_t bg, uint8_t a) {
 
 // overlay: copy only non-black pixels (black = transparent, e.g. rain layer);
 // with alpha < 255 the overlay is blended so the ground map shows through
-void Canvas::blitOver(const uint16_t* src, uint8_t alpha) {
-  if (!src) return;
+void Canvas::blitOver(const uint16_t* src, int sw, int sh, uint8_t alpha) {
+  if (!src || sw <= 0 || sh <= 0) return;
+  const int ncol = (sw < w ? sw : w), nrow = (sh < h ? sh : h);
   if (buffered && fb) {
-    int n = (int)w * h;
-    if (alpha >= 255) { for (int i = 0; i < n; i++) if (src[i]) fb[i] = src[i]; }
-    else              { for (int i = 0; i < n; i++) if (src[i]) fb[i] = blend565(src[i], fb[i], alpha); }
+    for (int y = 0; y < nrow; y++) {
+      const uint16_t* s = src + (size_t)y * sw;
+      uint16_t*       d = fb  + (size_t)y * w;
+      if (alpha >= 255) { for (int x = 0; x < ncol; x++) if (s[x]) d[x] = s[x]; }
+      else              { for (int x = 0; x < ncol; x++) if (s[x]) d[x] = blend565(s[x], d[x], alpha); }
+    }
     return;
   }
-  for (int y = 0; y < h; y++)
-    for (int x = 0; x < w; x++)
-      if (src[y * w + x]) pixel(x, y, src[y * w + x]);
+  for (int y = 0; y < nrow; y++)
+    for (int x = 0; x < ncol; x++)
+      if (src[(size_t)y * sw + x]) pixel(x, y, src[(size_t)y * sw + x]);
 }
 void Canvas::hline(int x0, int x1, int y, uint16_t c) {
   if (x0 > x1) { int t=x0; x0=x1; x1=t; }

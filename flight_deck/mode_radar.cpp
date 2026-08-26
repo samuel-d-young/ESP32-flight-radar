@@ -39,9 +39,7 @@ static int      g_hitN = 0;
 
 static void setupView(Canvas& cv) {
   VW = cv.w; VH = cv.h;
-  CX = VW / 2;
-  CY = (int)(VH * 168.0f / 360.0f);          // slight upward bias leaves banner room
-  MAXR = (VW < VH ? VW : VH) / 2 - 20;
+  radarViewGeom(VW, VH, CX, CY, MAXR);       // shared with maptiles.cpp -- see maptiles.h
   if (!g_viewInit || v_lat != cfg.lat || v_lon != cfg.lon || v_range != cfg.rangeNm) {
     viewLat = cfg.lat; viewLon = cfg.lon; viewRange = cfg.rangeNm;
     v_lat = cfg.lat; v_lon = cfg.lon; v_range = cfg.rangeNm;
@@ -330,7 +328,7 @@ static void radar_render(Canvas& cv, const Fleet& f) {
     if (!bg) bg = MAP_BG;                // fall back to a baked mapbg.h if present
 #endif
   }
-  if (bg) cv.blit(bg); else cv.fillScreen(C_BLACK);
+  if (bg) cv.blit(bg, mapW(), mapH()); else cv.fillScreen(C_BLACK);
   if (cfg.showMap && !bg) drawMap(cv);   // vector coastline (tiles already have it)
   if (cfg.radarWx && homeView) {                          // RainViewer rain overlay
     const uint16_t* wx = nullptr;
@@ -343,7 +341,7 @@ static void radar_render(Canvas& cv, const Fleet& f) {
       wx = wxFrame(fi);
     }
     static const uint8_t WX_A[] = { 255, 190, 128 };   // solid / 75% / 50%
-    cv.blitOver(wx ? wx : wxBgLive(), WX_A[cfg.wxOpacity]);
+    cv.blitOver(wx ? wx : wxBgLive(), mapW(), mapH(), WX_A[cfg.wxOpacity]);
   }
   drawClouds(cv);                       // drifting cloud ambience (over map, under planes)
   if (cfg.showAirports)             drawAirports(cv);

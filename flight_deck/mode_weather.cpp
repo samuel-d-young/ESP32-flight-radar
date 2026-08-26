@@ -62,8 +62,8 @@ static void wx_render(Canvas& cv, const Fleet& f) {
   // RainViewer-site look: ground map underneath, precip overlaid transparently
   const uint16_t* ground = cfg.mapTiles ? wxMapLive() : nullptr;
   static const uint8_t WX_A[] = { 255, 190, 128 };   // solid / 75% / 50%
-  if (ground) { cv.blit(ground); cv.blitOver(wx, WX_A[cfg.wxOpacity]); }
-  else if (wx) cv.blit(wx);
+  if (ground) { cv.blit(ground, mapW(), mapH()); cv.blitOver(wx, mapW(), mapH(), WX_A[cfg.wxOpacity]); }
+  else if (wx) cv.blit(wx, mapW(), mapH());
   else cv.fillScreen(C_BLACK);
   const int cx = cv.cx(), cy = cv.cy(), maxR = cv.rMax() - 4;
   for (int i = 1; i <= 3; i++) cv.circle(cx, cy, maxR*i/3, TH.ring);

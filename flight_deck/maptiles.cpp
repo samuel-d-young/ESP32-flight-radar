@@ -19,8 +19,12 @@
 
 #ifdef HAVE_PNGDEC
 
-// radar geometry (mode_radar.cpp setupView for the 360x360 ST77916)
-static const int S = 360, CX = 180, CY = 168, MAXR = 160;
+// Radar geometry, set from the live canvas in mapBegin(). These were once
+// compile-time constants baked for the 360x360 ST77916, which meant every
+// buffer here was 360x360 no matter what panel was attached -- Canvas::blit()
+// then copied w*h*2 bytes out of a 360*360*2 allocation at the wrong stride.
+static int S_W = 360, S_H = 360, CX = 180, CY = 168, MAXR = 160;
+#define S_N ((size_t)S_W * (size_t)S_H)          // pixels in one full-size buffer
 static const double DPI = 3.14159265358979323846;
 
 static uint16_t*      g_bg = nullptr;
@@ -41,7 +45,7 @@ static uint16_t*      g_wxScratch = nullptr;        // bake target — frames pu
                                                     // so the animation never sees a half-baked frame
 static bool           g_wxSkipBlack = false;   // weather: leave no-rain (black) transparent
 static uint16_t*      g_dst = nullptr;         // current decode destination
-static int            g_cyc = CY, g_maxr = MAXR;   // decode geometry (radar vs weather scope)
+static int            g_cyc = 168, g_maxr = 160;   // decode geometry (radar vs weather scope)
 
 // current bake parameters (used by the decode callback)
 static int    g_zoom, g_tx0px, g_ty0px;
@@ -79,7 +83,7 @@ static int drawCB(PNGDRAW* d) {                   // int return: newer PNGdec AP
   if (dyp2 <= dyp) dyp2 = dyp + 1;                // at least one dest row
   if (g_wxSkipBlack && dyp2 - dyp < 2) dyp2 = dyp + 2;   // rain: min 2px blob so
   if (dyp2 - dyp > 16) dyp2 = dyp + 16;           // sanity clamp    isolated echoes read
-  if (dyp >= S || dyp2 <= 0) return 1;
+  if (dyp >= S_H || dyp2 <= 0) return 1;
   double lonPerPx = 360.0 / ((double)g_tpx * (double)(1 << g_zoom));
   int xspan = (int)ceil(lonPerPx * 60.0 * g_cl * g_scale);
   if (xspan < 1) xspan = 1;
@@ -98,12 +102,12 @@ static int drawCB(PNGDRAW* d) {                   // int return: newer PNGdec AP
     double lon  = (double)(g_tx0px + x + 0.5) * lonPerPx - 180.0;
     double dxNm = (lon - g_lon0) * 60.0 * g_cl;
     int dxp = CX + (int)lround(dxNm * g_scale);
-    if (dxp + xspan <= 0 || dxp >= S) continue;
+    if (dxp + xspan <= 0 || dxp >= S_W) continue;
     for (int yy = dyp; yy < dyp2; yy++) {
-      if ((unsigned)yy >= (unsigned)S) continue;
-      uint16_t* row = g_dst + yy * S;
+      if ((unsigned)yy >= (unsigned)S_H) continue;
+      uint16_t* row = g_dst + yy * S_W;
       for (int xx = dxp; xx < dxp + xspan; xx++)
-        if ((unsigned)xx < (unsigned)S) row[xx] = c;
+        if ((unsigned)xx < (unsigned)S_W) row[xx] = c;
     }
   }
   return 1;
@@ -156,16 +160,16 @@ static int bakeBase(uint16_t* dst, int cyc, int maxr, double range,
   g_cl = cos(lat * DPI / 180.0); if (fabs(g_cl) < 0.2) g_cl = 0.2;
   g_scale = (double)maxr / range;
 
-  float span_deg = (float)((S * (range / maxr)) / (60.0 * g_cl));
+  float span_deg = (float)((S_W * (range / maxr)) / (60.0 * g_cl));
   // style 3 "Simple dark" = RainViewer-like: land/water only, low zoom, no
   // labels. Other styles get +2 for road/label detail.
   int zBonus = (cfg.mapStyle == 3) ? 0 : 2;
-  int z = (int)ceilf(log2f(S * 360.0f / (256.0f * span_deg))) + zBonus;
+  int z = (int)ceilf(log2f(S_W * 360.0f / (256.0f * span_deg))) + zBonus;
   if (z < 3) z = 3; if (z > 18) z = 18;
 
   // view bbox from the device inverse projection at the 4 corners
   double lonMin = 1e9, lonMax = -1e9, latMin = 1e9, latMax = -1e9;
-  int cx[2] = {0, S}, cy[2] = {0, S};
+  int cx[2] = {0, S_W}, cy[2] = {0, S_H};
   for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
     double dxNm = (cx[i] - CX) / g_scale, dyNm = (cyc - cy[j]) / g_scale;
     double plon = lon + dxNm / (60.0 * g_cl), plat = lat + dyNm / 60.0;
@@ -197,7 +201,7 @@ static int bakeBase(uint16_t* dst, int cyc, int maxr, double range,
                                          : "http://basemaps.cartocdn.com/dark_all/%d/%d/%d@2x.png";
   g_dst = dst; g_cyc = cyc; g_maxr = maxr; g_wxSkipBlack = false;
   g_tpx = (cfg.mapStyle == 2) ? 256 : 512;
-  for (int i = 0; i < S * S; i++) dst[i] = 0;           // clear to black
+  for (size_t i = 0; i < S_N; i++) dst[i] = 0;           // clear to black
 
   int ok = 0;
   for (int tx = tx0; tx <= tx1; tx++)
@@ -221,15 +225,16 @@ static int bakeBase(uint16_t* dst, int cyc, int maxr, double range,
 // (in demo / no-wifi). Stored with the view it was baked for; only reused when
 // that still matches, so a location change won't display a stale map.
 static const char* MAP_CACHE = "/mapbg.bin";
-struct MapHdr { uint32_t magic; float lat, lon, range; uint8_t style; };
-static const uint32_t MAP_MAGIC = 0x4D415031u;   // 'MAP1'
+struct MapHdr { uint32_t magic; float lat, lon, range; uint8_t style; uint16_t w, h; };
+static const uint32_t MAP_MAGIC = 0x4D415032u;   // 'MAP2' (bumped: hdr now carries w/h)
 
 static void mapSaveCache() {
   if (!g_bg) return;
   File f = LittleFS.open(MAP_CACHE, "w"); if (!f) return;
-  MapHdr h { MAP_MAGIC, cfg.lat, cfg.lon, cfg.rangeNm, cfg.mapStyle };
+  MapHdr h { MAP_MAGIC, cfg.lat, cfg.lon, cfg.rangeNm, cfg.mapStyle,
+             (uint16_t)S_W, (uint16_t)S_H };
   f.write((const uint8_t*)&h, sizeof(h));
-  f.write((const uint8_t*)g_bg, (size_t)S * S * 2);
+  f.write((const uint8_t*)g_bg, S_N * 2);
   f.close();
   Serial.println("[map] base map cached to flash");
 }
@@ -238,12 +243,13 @@ static void mapLoadCache() {
   if (!g_bg) return;
   File f = LittleFS.open(MAP_CACHE, "r"); if (!f) return;
   MapHdr h;
-  size_t want = sizeof(h) + (size_t)S * S * 2;
+  size_t want = sizeof(h) + S_N * 2;
   if (f.size() == want && f.read((uint8_t*)&h, sizeof(h)) == (int)sizeof(h) &&
       h.magic == MAP_MAGIC &&
       fabsf(h.lat - cfg.lat) < 0.02f && fabsf(h.lon - cfg.lon) < 0.02f &&
-      fabsf(h.range - cfg.rangeNm) < 0.5f && h.style == cfg.mapStyle) {
-    if (f.read((uint8_t*)g_bg, (size_t)S * S * 2) == (int)((size_t)S * S * 2)) {
+      fabsf(h.range - cfg.rangeNm) < 0.5f && h.style == cfg.mapStyle &&
+      h.w == (uint16_t)S_W && h.h == (uint16_t)S_H) {
+    if (f.read((uint8_t*)g_bg, S_N * 2) == (int)(S_N * 2)) {
       g_ready = true;                 // show immediately, even with no wifi
       Serial.println("[map] loaded cached base map (offline-ready)");
     }
@@ -299,8 +305,8 @@ static int wxLatest(char* host, size_t hn, char paths[][48], int want) {
 static void wxFetch() {
   // geometry: weather scope by default; radar scope when overlaying the radar
   bool radarScope = !strcmp(cfg.modeId, "radar");
-  const int WCY   = radarScope ? CY   : 180;        // radar: CY/MAXR; weather: cv.cy / rMax-4
-  const int WMAXR = radarScope ? MAXR : 176;
+  const int WCY   = radarScope ? CY   : S_H / 2;    // radar: CY/MAXR; weather: cv.cy / rMax-4
+  const int WMAXR = radarScope ? MAXR : (S_W < S_H ? S_W : S_H) / 2 - 4;
   int want = cfg.wxLoop ? g_wxAlloc : 1;            // loop off -> just the latest frame
   if (radarScope) want = cfg.radarWxLoop ? g_wxAlloc : 1;   // radar overlay: loop optional
   if (want < 1) { strlcpy(g_wxStat, "no PSRAM buffers", sizeof(g_wxStat)); return; }
@@ -333,11 +339,11 @@ static void wxFetch() {
   // ("stripes"/single line). 256px decodes cleanly.
   g_cyc = WCY; g_maxr = WMAXR; g_wxSkipBlack = true; g_tpx = 256;
 
-  float span_deg = (float)((S * (range / WMAXR)) / (60.0 * g_cl));
-  int z = (int)ceilf(log2f(S * 360.0f / (256.0f * span_deg)));
+  float span_deg = (float)((S_W * (range / WMAXR)) / (60.0 * g_cl));
+  int z = (int)ceilf(log2f(S_W * 360.0f / (256.0f * span_deg)));
   if (z < 3) z = 3; if (z > 7) z = 7; g_zoom = z;    // RainViewer max zoom is 7 (api docs)
 
-  double lonMin = 1e9, lonMax = -1e9, latMin = 1e9, latMax = -1e9; int cxa[2] = {0, S}, cya[2] = {0, S};
+  double lonMin = 1e9, lonMax = -1e9, latMin = 1e9, latMax = -1e9; int cxa[2] = {0, S_W}, cya[2] = {0, S_H};
   for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
     double dxNm = (cxa[i] - CX) / g_scale, dyNm = (WCY - cya[j]) / g_scale;
     double plon = lon + dxNm / (60.0 * g_cl), plat = lat + dyNm / 60.0;
@@ -358,7 +364,7 @@ static void wxFetch() {
   int okTotal = 0;
   for (int f = 0; f < nf; f++) {
     g_dst = g_wxScratch ? g_wxScratch : g_wxF[f];   // bake off-screen when possible
-    for (int i = 0; i < S * S; i++) g_dst[i] = 0;   // clear (transparent = no rain)
+    for (size_t i = 0; i < S_N; i++) g_dst[i] = 0;   // clear (transparent = no rain)
     int ok = 0;
     for (int tx = tx0; tx <= tx1; tx++) for (int ty = ty0; ty <= ty1; ty++) {
       snprintf(g_wxStat, sizeof(g_wxStat), "frame %d/%d tile %d/%d", f + 1, nf, ok + 1, ntiles);
@@ -381,7 +387,7 @@ static void wxFetch() {
     // loop); incomplete frames keep whatever was shown before
     if (ok == ntiles) {
       if (g_wxScratch && g_dst == g_wxScratch)      // atomic publish (fast copy)
-        memcpy(g_wxF[f], g_wxScratch, (size_t)S * S * 2);
+        memcpy(g_wxF[f], g_wxScratch, S_N * 2);
       if (f == g_wxN) g_wxN = f + 1;   // grow the loop contiguously only
       if (g_wxN) g_wxReady = true;
     }
@@ -432,7 +438,7 @@ static void mapTask(void*) {
       double rangeNm = cfg.wxRangeKm / 1.852; if (rangeNm < 1) rangeNm = 1;
       uint16_t* tgt = g_wxScratch ? g_wxScratch : g_wxMap;   // bake off-screen
       if (bakeBase(tgt, 180, 176, rangeNm, wxCtrLat(), wxCtrLon()) > 0) {
-        if (tgt != g_wxMap) memcpy(g_wxMap, tgt, (size_t)S * S * 2);
+        if (tgt != g_wxMap) memcpy(g_wxMap, tgt, S_N * 2);
         g_wxMapReady = true;
       }
     }
@@ -440,28 +446,36 @@ static void mapTask(void*) {
   }
 }
 
-void mapBegin() {
+int mapW() { return S_W; }
+int mapH() { return S_H; }
+
+void mapBegin(int cw, int ch) {
+  if (cw > 0 && ch > 0) { S_W = cw; S_H = ch; }
+  radarViewGeom(S_W, S_H, CX, CY, MAXR);   // same formula mode_radar.cpp uses
+  g_cyc = CY; g_maxr = MAXR;
+  Serial.printf("[map] geometry %dx%d cx=%d cy=%d maxr=%d (%u KB per buffer)\r\n",
+                S_W, S_H, CX, CY, MAXR, (unsigned)(S_N * 2 / 1024));
   void* pm = ps_malloc(sizeof(PNG));               // decoder state in PSRAM
   if (pm) s_pngm = new (pm) PNG();
   if (!s_pngm) { Serial.println("[map] PNG alloc failed"); return; }
   Serial.printf("[map] PNG decoder %u bytes in PSRAM, free heap %uk\n",
                 (unsigned)sizeof(PNG), (unsigned)(ESP.getFreeHeap()/1024));
-  g_bg = (uint16_t*) ps_malloc((size_t)S * S * 2);
+  g_bg = (uint16_t*) ps_malloc(S_N * 2);
   if (!g_bg) { Serial.println("[map] PSRAM alloc failed"); return; }
-  for (int i = 0; i < S * S; i++) g_bg[i] = 0;
+  for (size_t i = 0; i < S_N; i++) g_bg[i] = 0;
   mapLoadCache();          // restore a saved base map so it shows offline
   // RainViewer precip frames (~253 KB each in PSRAM); allocate as many as fit
   for (int f = 0; f < WX_FRAMES; f++) {
-    g_wxF[f] = (uint16_t*) ps_malloc((size_t)S * S * 2);
+    g_wxF[f] = (uint16_t*) ps_malloc(S_N * 2);
     if (!g_wxF[f]) break;
-    for (int i = 0; i < S * S; i++) g_wxF[f][i] = 0;
+    for (size_t i = 0; i < S_N; i++) g_wxF[f][i] = 0;
     g_wxAlloc = f + 1;
   }
   Serial.printf("[wx] %d frame buffers allocated\n", g_wxAlloc);
   if (!g_wxAlloc) strlcpy(g_wxStat, "no PSRAM buffers", sizeof(g_wxStat));
-  g_wxMap = (uint16_t*) ps_malloc((size_t)S * S * 2);   // weather-scope ground map
-  if (g_wxMap) for (int i = 0; i < S * S; i++) g_wxMap[i] = 0;
-  g_wxScratch = (uint16_t*) ps_malloc((size_t)S * S * 2);   // off-screen bake buffer
+  g_wxMap = (uint16_t*) ps_malloc(S_N * 2);   // weather-scope ground map
+  if (g_wxMap) for (size_t i = 0; i < S_N; i++) g_wxMap[i] = 0;
+  g_wxScratch = (uint16_t*) ps_malloc(S_N * 2);   // off-screen bake buffer
   Serial.println("[map] tile engine ready (PNGdec found). Enable 'Tile map background' in the portal.");
   xTaskCreatePinnedToCore(mapTask, "maptiles", 12288, nullptr, 1, nullptr, 0);
 }
@@ -473,7 +487,9 @@ const char*     wxStatus()     { return g_wxStat; }
 const uint16_t* wxMapLive()    { return (g_wxMapReady && g_wxMap) ? g_wxMap : nullptr; }
 
 #else   // ---- PNGdec not installed: no-op stubs ----
-void            mapBegin()   { Serial.println("[map] PNGdec library NOT installed -> tile map disabled. Install 'PNGdec' in Library Manager."); }
+void            mapBegin(int, int) { Serial.println("[map] PNGdec library NOT installed -> tile map disabled. Install 'PNGdec' in Library Manager."); }
+int             mapW()       { return 360; }
+int             mapH()       { return 360; }
 const uint16_t* mapBgLive()  { return nullptr; }
 const uint16_t* wxBgLive()   { return nullptr; }
 int             wxFrameCount() { return 0; }
